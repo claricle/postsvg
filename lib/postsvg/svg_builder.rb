@@ -121,16 +121,22 @@ module Postsvg
     # shfill paints the clip, independent of the current path. Map the
     # viewport back into the user's coordinate system before painting.
     def shading_path(ctm, bbox: nil)
-      x, y, width, height = @viewbox
-      coordinates = bbox || [x, @header_height.to_f - y - height,
-                             x + width, @header_height.to_f - y]
-      x1, y1, x2, y2 = coordinates
-      points = [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
-      unless bbox
-        inverse = ctm.invert
-        points.map! { |px, py| inverse.apply_point(px, py).values_at(:x, :y) }
-      end
-      "M #{points.map { |point| point.map { |value| num(value) }.join(' ') }.join(' L ')} Z"
+      polygon_path(shading_points(ctm, bbox))
+    end
+
+    # Clip the padded SVG paint server to the region that shfill paints.
+    # Keep this separate from the shading BBox and the graphics clip so
+    # their intersection is preserved.
+    def register_shading_extent(ctm, type:, coords:, extend:)
+      return if extend.all?
+
+      points = shading_points(ctm)
+      path = if type == 2
+               axial_extent(points, coords, extend)
+             else
+               radial_extent(points, coords, extend)
+             end
+      register_clip_path(path)
     end
 
     def register_pattern(width:, height:, body_blocks:)
@@ -239,6 +245,74 @@ module Postsvg
     end
 
     private
+
+    def shading_points(ctm, bbox = nil)
+      x, y, width, height = @viewbox
+      coordinates = bbox || [x, @header_height.to_f - y - height,
+                             x + width, @header_height.to_f - y]
+      x1, y1, x2, y2 = coordinates
+      points = [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
+      unless bbox
+        inverse = ctm.invert
+        points.map! { |px, py| inverse.apply_point(px, py).values_at(:x, :y) }
+      end
+      points
+    end
+
+    def polygon_path(points)
+      return "" if points.empty?
+
+      "M #{points.map { |point| point.map { |value| num(value) }.join(' ') }.join(' L ')} Z"
+    end
+
+    def axial_extent(points, coords, extend)
+      x1, y1, x2, y2 = coords
+      dx = x2 - x1
+      dy = y2 - y1
+      return "" if dx.zero? && dy.zero?
+
+      points = clip_half_plane(points) { |x, y| ((x - x1) * dx) + ((y - y1) * dy) } unless extend[0]
+      points = clip_half_plane(points) { |x, y| ((x2 - x) * dx) + ((y2 - y) * dy) } unless extend[1]
+      polygon_path(points)
+    end
+
+    # Intersect a convex polygon with the positive side of a plane.
+    def clip_half_plane(points)
+      result = []
+      points.each_with_index do |point, index|
+        previous = points[index - 1]
+        before = yield(*previous)
+        after = yield(*point)
+        if before.negative? != after.negative?
+          weight = before.fdiv(before - after)
+          result << previous.zip(point).map { |a, b| a + (weight * (b - a)) }
+        end
+        result << point unless after.negative?
+      end
+      result
+    end
+
+    def radial_extent(points, coords, extend)
+      fx, fy, fr, cx, cy, r = coords
+      # Use positive winding for the viewport even under a reflected CTM;
+      # the initial circle has negative winding to cut a hole in it.
+      area = points.each_with_index.sum do |(x, y), index|
+        nx, ny = points[(index + 1) % points.length]
+        (x * ny) - (nx * y)
+      end
+      points = points.reverse if area.negative?
+      outer = extend[1] ? polygon_path(points) : circle_path(cx, cy, r, 1)
+      return outer if extend[0] || fr.zero?
+
+      "#{outer} #{circle_path(fx, fy, fr, 0)}"
+    end
+
+    def circle_path(x, y, radius, sweep)
+      right = "#{num(x + radius)} #{num(y)}"
+      left = "#{num(x - radius)} #{num(y)}"
+      arc = "A #{num(radius)} #{num(radius)} 0 1 #{sweep}"
+      "M #{right} #{arc} #{left} #{arc} #{right} Z"
+    end
 
     def num(value)
       FormatNumber.call(value)

@@ -69,10 +69,10 @@ module Postsvg
           ctx = @graphics.current
           bbox = color_numbers(shading_value(shading, "BBox"))
           d = @builder.shading_path(ctx.ctm, bbox: (bbox if bbox&.size == 4))
+          extent_id = shading_extent(shading, ctx.ctm)
           transform = ctx.ctm.to_transform_string unless ctx.ctm.identity?
           @builder.open_group(transform: transform) if transform
-          @builder.path(d: d, mode: :fill, color: paint,
-                        clip_path_id: ctx.clip_paths.last)
+          emit_shading(d, paint, extent_id)
           @builder.close_group if transform
         end
 
@@ -100,6 +100,13 @@ module Postsvg
         end
 
         private
+
+        def emit_shading(d, paint, extent_id)
+          @builder.open_group(clip_path_id: extent_id) if extent_id
+          @builder.path(d: d, mode: :fill, color: paint,
+                        clip_path_id: @graphics.current.clip_paths.last)
+          @builder.close_group if extent_id
+        end
 
         def set_paint(paint, **state)
           @graphics.update(fill_color: paint, stroke_color: paint, **state)
@@ -130,8 +137,8 @@ module Postsvg
           @stack.pop(component_count(space)).map { |value| numeric_value(value) }
         end
 
-        # record_tint: false skips the Separation/DeviceN entry, which
-        # setcolorspace has already recorded for the current space.
+        # record_tint: false skips duplicate alternate-space entries.
+        # A newly failing transform still needs its own fallback entry.
         def space_color(space, components, feature, record_tint: true)
           family = color_family(space)
           case family
@@ -187,13 +194,20 @@ module Postsvg
           values = procedure_components(procedure, components, component_count(alternate))
           label = "#{color_family(space)} #{names.join(', ')}"
           unless values
-            return Postscript::Color::BLACK unless record_tint
-
-            return unsupported_paint(feature, "tint transform for #{label}", "black")
+            return unsupported_tint(space, label, feature, record_tint)
           end
 
+          @failed_tint_spaces&.delete(space)
           record_color_loss(feature, "#{label}: using alternate color space") if record_tint
           space_color(alternate, values, feature)
+        end
+
+        def unsupported_tint(space, label, feature, record_tint)
+          @failed_tint_spaces ||= {}
+          return Postscript::Color::BLACK if !record_tint && @failed_tint_spaces[space]
+
+          @failed_tint_spaces[space] = true
+          unsupported_paint(feature, "tint transform for #{label}", "black")
         end
 
         # Colorant names may be names or strings, e.g. /Spot or (Spot).
@@ -310,15 +324,28 @@ module Postsvg
           coords&.size == 6 && coords[2] >= 0 && coords[5].positive?
         end
 
-        # SVG gradients always pad past their ends; PS paints nothing
-        # there unless /Extend is [true true] (the default is false).
+        def shading_extend(shading)
+          flags = color_array(shading_value(shading, "Extend")) || []
+          [extend_flag?(flags[0]), extend_flag?(flags[1])]
+        end
+
+        def shading_extent(shading, ctm)
+          type = numeric_value(shading_value(shading, "ShadingType"))
+          coords = color_numbers(shading_value(shading, "Coords"))
+          return unless shading_gradient?(type, coords, shading_value(shading, "Function"))
+
+          @builder.register_shading_extent(ctm, type: type, coords: coords,
+                                                extend: shading_extend(shading))
+        end
+
+        # shfill clips SVG padding to the PS shading extent. Shading
+        # patterns still use the paint server without an extent clip.
         def record_shading_losses(shading, function, feature)
           exponent = shading_value(function, "N")
           if exponent && numeric_value(exponent) != 1
             record_color_loss(feature, "unsupported shading interpolation: using linear stops")
           end
-          extend = color_array(shading_value(shading, "Extend")) || []
-          return if extend.length == 2 && extend.all? { |flag| extend_flag?(flag) }
+          return if feature == "shfill" || shading_extend(shading).all?
 
           record_color_loss(feature, "unsupported shading Extend false: padding past the gradient ends")
         end

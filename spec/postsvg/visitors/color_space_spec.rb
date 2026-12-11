@@ -63,6 +63,26 @@ RSpec.describe Postsvg::Visitors::PsVisitor::Color do # rubocop:disable RSpec/Sp
     )
   end
 
+  {
+    "Separation Spot" => "/Separation /Spot",
+    "DeviceN Spot" => "/DeviceN [/Spot]",
+  }.each do |label, space|
+    it "records a #{label} tint failure after the initial tint succeeds" do
+      svg, ledger = render(<<~PS)
+        [#{space} /DeviceRGB {dup 0.5 lt {0 0 3 -1 roll} {dup dup} ifelse}] setcolorspace
+        0.25 setcolor #{fill}
+      PS
+
+      expect(svg).to include('fill="#000000"')
+      expect(ledger.entries).to contain_exactly(
+        have_attributes(feature: "setcolorspace", kind: :approximated,
+                        detail: "#{label}: using alternate color space"),
+        have_attributes(feature: "setcolor", kind: :approximated,
+                        detail: "unsupported tint transform for #{label}: using black"),
+      )
+    end
+  end
+
   it "deduplicates axial shadings and records no loss for RGB gradient stops" do
     shading = <<~PS
       << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0] /Extend [true true]
@@ -160,16 +180,15 @@ RSpec.describe Postsvg::Visitors::PsVisitor::Color do # rubocop:disable RSpec/Sp
     end
   end
 
-  it "records the padding of a shading whose Extend is the default false" do
+  it "clips a shading whose Extend is the default false without recording padding loss" do
     svg, ledger = render(<<~PS)
       << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0]
          /Function << /FunctionType 2 /C0 [1 0 0] /C1 [0 0 1] /N 1 >> >> shfill
     PS
 
     expect(svg).to include('fill="url(#grad1)"')
-    expect(ledger.entries).to contain_exactly(
-      have_attributes(kind: :approximated, detail: a_string_starting_with("unsupported shading Extend")),
-    )
+    expect(svg).to include('clip-path="url(#clip1)"')
+    expect(ledger.entries).to be_empty
   end
 
   it "evaluates the shading function at the Domain ends for the stops" do
@@ -214,6 +233,19 @@ RSpec.describe Postsvg::Visitors::PsVisitor::Color do # rubocop:disable RSpec/Sp
 
     expect(svg).to include('fill="#000000"')
     expect(ledger.entries.map(&:detail)).to eq(["unsupported tint transform for Separation Spot: using black"])
+  end
+
+  it "records another tint fallback after a successful color clears the failure" do
+    _svg, ledger = render(<<~PS)
+      [/Separation /Spot /DeviceRGB {dup 0.5 lt {0 0 3 -1 roll} {dup dup} ifelse}] setcolorspace
+      0.25 setcolor 1 setcolor 0.25 setcolor #{fill}
+    PS
+
+    expect(ledger.entries.map(&:detail)).to eq([
+                                                 "Separation Spot: using alternate color space",
+                                                 "unsupported tint transform for Separation Spot: using black",
+                                                 "unsupported tint transform for Separation Spot: using black",
+                                               ])
   end
 
   it "sets an Indexed space's initial color to entry 0" do
