@@ -49,6 +49,16 @@ RSpec.describe "shfill paint extents" do # rubocop:disable RSpec/DescribeClass
     expect(ledger.entries).to be_empty
   end
 
+  it "reports the radial shading approximation when the first circle is outside the last" do
+    svg, ledger = render_shading(3, "20 50 5 70 50 30")
+
+    expect(svg).to include('fill="url(#grad1)"')
+    expect(ledger.entries).to contain_exactly(
+      have_attributes(feature: "shfill", kind: :approximated,
+                      detail: a_string_starting_with("unsupported radial shading geometry")),
+    )
+  end
+
   it "excludes the initial circle of a radial shading when the start is not extended" do
     svg, = render_shading(3, "250 40 10 250 40 30", "/Extend [false true]")
 

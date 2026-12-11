@@ -235,6 +235,16 @@ RSpec.describe Postsvg::Visitors::PsVisitor::Color do # rubocop:disable RSpec/Sp
     expect(ledger.entries.map(&:detail)).to eq(["unsupported tint transform for Separation Spot: using black"])
   end
 
+  it "records black fallback when a tint transform calls a recursive procedure" do
+    svg, ledger = render("/f {f} def [/Separation /Spot /DeviceRGB {f}] setcolorspace #{fill}")
+
+    expect(svg).to include('fill="#000000"')
+    expect(ledger.entries).to contain_exactly(
+      have_attributes(feature: "setcolorspace", kind: :approximated,
+                      detail: "unsupported tint transform for Separation Spot: using black"),
+    )
+  end
+
   it "records another tint fallback after a successful color clears the failure" do
     _svg, ledger = render(<<~PS)
       [/Separation /Spot /DeviceRGB {dup 0.5 lt {0 0 3 -1 roll} {dup dup} ifelse}] setcolorspace

@@ -112,15 +112,7 @@ module Postsvg
 
       # InvokeProcedure: descend into the body with the current state.
       def visit_invoke_procedure(invocation, _ctx)
-        @recursion_depth += 1
-        if @recursion_depth > MAX_RECURSION
-          raise RecursionLimitError,
-                "procedure #{invocation.name} exceeded recursion limit #{MAX_RECURSION}"
-        end
-
-        invocation.procedure.body.each { |node| node.accept(self, nil) }
-      ensure
-        @recursion_depth -= 1
+        descend_into_procedure(invocation.procedure, name: invocation.name)
       end
 
       # Helper for popping numbers off the operand stack.

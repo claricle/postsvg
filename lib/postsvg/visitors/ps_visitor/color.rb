@@ -298,6 +298,7 @@ module Postsvg
           coords = color_numbers(shading_value(shading, "Coords"))
           if shading_gradient?(type, coords, function)
             record_shading_losses(shading, function, feature)
+            record_radial_geometry_loss(coords, feature) if type == 3
             stops = shading_stops(space, function, shading_domain(shading), feature)
             id = register_shading_gradient(type, coords, stops)
             return "url(##{id})"
@@ -322,6 +323,15 @@ module Postsvg
 
         def radial_coordinates?(coords)
           coords&.size == 6 && coords[2] >= 0 && coords[5].positive?
+        end
+
+        def record_radial_geometry_loss(coords, feature)
+          fx, fy, fr, cx, cy, r = coords
+          return if Math.hypot(cx - fx, cy - fy) + fr <= r
+
+          record_color_loss(
+            feature, "unsupported radial shading geometry: approximating with an SVG radial gradient"
+          )
         end
 
         def shading_extend(shading)
