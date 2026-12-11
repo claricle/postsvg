@@ -186,7 +186,11 @@ module Postsvg
           _, _, alternate, procedure = space
           values = procedure_components(procedure, components, component_count(alternate))
           label = "#{color_family(space)} #{names.join(', ')}"
-          return unsupported_paint(feature, "tint transform for #{label}", "black") unless values
+          unless values
+            return Postscript::Color::BLACK unless record_tint
+
+            return unsupported_paint(feature, "tint transform for #{label}", "black")
+          end
 
           record_color_loss(feature, "#{label}: using alternate color space") if record_tint
           space_color(alternate, values, feature)
@@ -211,8 +215,7 @@ module Postsvg
         def procedure_components(procedure, inputs, count)
           return unless procedure.is_a?(Model::Literals::Procedure)
 
-          evaluator = PsVisitor.new(builder: SvgBuilder.new)
-          evaluator.stack.concat(inputs)
+          evaluator = procedure_evaluator(inputs)
           evaluator.descend_into_procedure(procedure)
           result = evaluator.stack
           return unless evaluator.ledger.entries.empty?
@@ -220,6 +223,15 @@ module Postsvg
           result if result.length == count && result.all? { |value| finite_component?(value) }
         rescue Postscript::RenderError, Postscript::ExitSignal, Postscript::QuitSignal
           nil
+        end
+
+        # Copies of the program's dictionaries let the procedure resolve
+        # user definitions without its own defs leaking back.
+        def procedure_evaluator(inputs)
+          evaluator = PsVisitor.new(builder: SvgBuilder.new)
+          evaluator.dict_stack.replace(dict_stack.map(&:dup))
+          evaluator.stack.concat(inputs)
+          evaluator
         end
 
         def finite_component?(value)

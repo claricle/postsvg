@@ -92,9 +92,22 @@ module Postsvg
           return public_send(:"visit_#{operator.keyword}", operator, ctx)
         end
 
+        value = lookup_dict(operator.keyword)
+        return execute_defined(value) unless value.nil?
+
         @ledger.record(direction: :ps_to_svg, feature: operator.keyword,
                        kind: :dropped, detail: "unhandled operator")
         @builder.comment("unhandled operator: #{operator.keyword}")
+      end
+
+      # A name bound with def: a procedure runs, any other value is
+      # pushed (PLRM executable-name lookup).
+      def execute_defined(value)
+        case value
+        when Model::Literals::Procedure then descend_into_procedure(value)
+        when Model::Literals::Number then @stack << value.value
+        else @stack << value
+        end
       end
 
       # InvokeProcedure: descend into the body with the current state.

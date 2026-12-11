@@ -202,6 +202,20 @@ RSpec.describe Postsvg::Visitors::PsVisitor::Color do # rubocop:disable RSpec/Sp
     expect(ledger.entries.map(&:detail)).to eq(["Separation Spot: using alternate color space"])
   end
 
+  it "resolves program definitions inside a Separation tint transform" do
+    svg, ledger = render("/red 1 def [/Separation /Spot /DeviceRGB {pop red 0 0}] setcolorspace 1 setcolor #{fill}")
+
+    expect(svg).to include('fill="#ff0000"')
+    expect(ledger.entries.map(&:detail)).to eq(["Separation Spot: using alternate color space"])
+  end
+
+  it "records an unevaluable tint transform once per space" do
+    svg, ledger = render("[/Separation /Spot /DeviceRGB {pop undefinedname 0 0}] setcolorspace 1 setcolor #{fill}")
+
+    expect(svg).to include('fill="#000000"')
+    expect(ledger.entries.map(&:detail)).to eq(["unsupported tint transform for Separation Spot: using black"])
+  end
+
   it "sets an Indexed space's initial color to entry 0" do
     svg, ledger = render("1 0 0 setrgbcolor [/Indexed /DeviceRGB 1 <00ff00 0000ff>] setcolorspace #{fill}")
 
