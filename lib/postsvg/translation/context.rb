@@ -8,18 +8,19 @@ module Postsvg
     # accumulator.
     class Context
       attr_reader :emitter, :graphics, :bounding_box, :options,
-                  :clip_path_registry
+                  :clip_path_registry, :ledger
 
       def initialize(emitter: RecordEmitter.new,
                      graphics: GraphicsStack.new,
                      bounding_box: BoundingBox.empty,
                      clip_path_registry: ::Postsvg::Svg::ClipPathRegistry.empty,
-                     options: {})
+                     options: {}, ledger: Ledger.new)
         @emitter = emitter
         @graphics = graphics
         @bounding_box = bounding_box
         @clip_path_registry = clip_path_registry
         @options = options.freeze
+        @ledger = ledger
       end
 
       def expand_bbox!(x_range, y_range)
