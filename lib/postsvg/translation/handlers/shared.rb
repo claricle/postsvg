@@ -23,6 +23,10 @@ module Postsvg
           fill_on = fill_paint&.color?
           stroke_on = stroke_paint&.color?
 
+          record_paint_reference(fill_paint, context, :fill,
+                                 kind: stroke_on ? :dropped : :approximated)
+          record_paint_reference(stroke_paint, context, :stroke, kind: :dropped)
+
           if fill_on && stroke_on
             emit_fill(element, context)
             context.emitter.emit(Model::Operators::GraphicsState::Gsave.new)
@@ -66,6 +70,7 @@ module Postsvg
 
         def emit_stroke(element, context)
           paint = element.stroke_paint
+          record_paint_reference(paint, context, :stroke, kind: :approximated)
           return unless paint&.color?
 
           color = paint.value
@@ -84,6 +89,15 @@ module Postsvg
             code = { miter: 0, round: 1, bevel: 2 }[stroke.linejoin.to_sym]
             context.emitter.emit(Model::Operators::GraphicsState::Setlinejoin.new(join_code: code)) if code
           end
+        end
+
+        def record_paint_reference(paint, context, channel, kind:)
+          return unless paint&.reference?
+
+          reference = paint.value ? "url(##{paint.value})" : "url()"
+          fallback = kind == :dropped ? "omitted" : "using current color"
+          context.ledger.record(direction: :svg_to_ps, feature: :paint, kind: kind,
+                                detail: "#{channel} #{reference}: #{fallback}")
         end
 
         def emit_transform(element, context)
