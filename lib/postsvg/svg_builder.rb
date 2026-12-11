@@ -35,6 +35,7 @@ module Postsvg
 
       @svg_open = true
       @header_height = height
+      @viewbox = viewbox.split.map(&:to_f)
       @buffer << %(<?xml version="1.0" encoding="UTF-8"?>\n)
       @buffer << %(<svg xmlns="http://www.w3.org/2000/svg" )
       @buffer << %(viewBox="#{viewbox}" )
@@ -75,42 +76,61 @@ module Postsvg
       id
     end
 
-    def register_linear_gradient(stops:, x1:, y1:, x2:, y2:)
-      sig = gradient_signature("linear", stops, [x1, y1, x2, y2])
+    def register_linear_gradient(stops:, x1:, y1:, x2:, y2:, user_space: false)
+      sig = gradient_signature("linear", stops, [x1, y1, x2, y2, user_space ? 1 : 0])
       return @gradients[sig] if @gradients.key?(sig)
 
       id = "#{GRADIENT_PREFIX}#{@next_gradient_id}"
       @next_gradient_id += 1
       @gradients[sig] = id
       @defs_buffer << %(<linearGradient id="#{id}" )
+      @defs_buffer << %(gradientUnits="userSpaceOnUse" ) if user_space
       @defs_buffer << %(x1="#{num(x1)}" y1="#{num(y1)}" )
       @defs_buffer << %(x2="#{num(x2)}" y2="#{num(y2)}">\n)
       stops.each do |stop|
         @defs_buffer << %(<stop offset="#{num(stop[:offset])}" )
-        @defs_buffer << %(stop-color="#{stop[:color].to_svg}" />\n)
+        @defs_buffer << %(stop-color="#{color_attr(stop[:color])}" />\n)
       end
       @defs_buffer << %(</linearGradient>\n)
       id
     end
 
-    def register_radial_gradient(stops:, cx:, cy:, r:, fx: nil, fy: nil)
+    def register_radial_gradient(stops:, cx:, cy:, r:, fx: nil, fy: nil, fr: 0,
+                                 user_space: false)
       fx ||= cx
       fy ||= cy
-      sig = gradient_signature("radial", stops, [cx, cy, r, fx, fy])
+      sig = gradient_signature("radial", stops, [cx, cy, r, fx, fy, fr, user_space ? 1 : 0])
       return @gradients[sig] if @gradients.key?(sig)
 
       id = "#{GRADIENT_PREFIX}#{@next_gradient_id}"
       @next_gradient_id += 1
       @gradients[sig] = id
       @defs_buffer << %(<radialGradient id="#{id}" )
+      @defs_buffer << %(gradientUnits="userSpaceOnUse" ) if user_space
+      @defs_buffer << %(fr="#{num(fr)}" ) unless fr.zero?
       @defs_buffer << %(cx="#{num(cx)}" cy="#{num(cy)}" r="#{num(r)}" )
       @defs_buffer << %(fx="#{num(fx)}" fy="#{num(fy)}">\n)
       stops.each do |stop|
         @defs_buffer << %(<stop offset="#{num(stop[:offset])}" )
-        @defs_buffer << %(stop-color="#{stop[:color].to_svg}" />\n)
+        @defs_buffer << %(stop-color="#{color_attr(stop[:color])}" />\n)
       end
       @defs_buffer << %(</radialGradient>\n)
       id
+    end
+
+    # shfill paints the clip, independent of the current path. Map the
+    # viewport back into the user's coordinate system before painting.
+    def shading_path(ctm, bbox: nil)
+      x, y, width, height = @viewbox
+      coordinates = bbox || [x, @header_height.to_f - y - height,
+                             x + width, @header_height.to_f - y]
+      x1, y1, x2, y2 = coordinates
+      points = [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
+      unless bbox
+        inverse = ctm.invert
+        points.map! { |px, py| inverse.apply_point(px, py).values_at(:x, :y) }
+      end
+      "M #{points.map { |point| point.map { |value| num(value) }.join(' ') }.join(' L ')} Z"
     end
 
     def register_pattern(width:, height:, body_blocks:)
@@ -237,7 +257,7 @@ module Postsvg
     end
 
     def gradient_signature(kind, stops, coords)
-      stops_str = stops.map { |s| "#{s[:offset]}:#{s[:color]}" }.join(",")
+      stops_str = stops.map { |s| "#{s[:offset]}:#{color_attr(s[:color])}" }.join(",")
       "#{kind}|#{stops_str}|#{coords.map { |c| num(c) }.join(',')}"
     end
 
