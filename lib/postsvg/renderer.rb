@@ -10,6 +10,13 @@ module Postsvg
       new(program, options).call
     end
 
+    # Internal entry point for callers that need loss diagnostics.
+    # @api private
+    def self.call_with_ledger(program, options = Options.new)
+      renderer = new(program, options)
+      [renderer.call, renderer.visitor.ledger]
+    end
+
     attr_reader :program, :options, :builder, :visitor
 
     def initialize(program, options)

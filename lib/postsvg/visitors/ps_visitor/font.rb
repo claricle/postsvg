@@ -86,16 +86,23 @@ module Postsvg
         end
 
         def visit_xyshow(_op, _ctx)
+          @ledger.record(direction: :ps_to_svg, feature: "xyshow",
+                         kind: :dropped, detail: "not yet implemented")
           @builder.comment("xyshow: not yet implemented")
         end
 
         def visit_stringwidth(_op, _ctx)
+          @ledger.record(direction: :ps_to_svg, feature: "stringwidth",
+                         kind: :approximated,
+                         detail: "font metrics unavailable; using zero advance")
           # Without real font metrics, push zero advance.
           @stack << 0
           @stack << 0
         end
 
         def visit_charpath(_op, _ctx)
+          @ledger.record(direction: :ps_to_svg, feature: "charpath",
+                         kind: :dropped, detail: "requires font metrics")
           @builder.comment("charpath: requires font metrics")
         end
       end

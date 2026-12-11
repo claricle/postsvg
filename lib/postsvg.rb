@@ -59,6 +59,7 @@ module Postsvg
   autoload :PathBuilder, "postsvg/path_builder"
   autoload :SvgBuilder, "postsvg/svg_builder"
   autoload :Options, "postsvg/options"
+  autoload :Ledger, "postsvg/ledger"
   autoload :Renderer, "postsvg/renderer"
   autoload :Visitors, "postsvg/visitors"
   autoload :Svg, "postsvg/svg"
