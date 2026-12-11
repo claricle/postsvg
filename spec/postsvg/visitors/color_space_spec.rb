@@ -65,7 +65,7 @@ RSpec.describe Postsvg::Visitors::PsVisitor::Color do # rubocop:disable RSpec/Sp
 
   it "deduplicates axial shadings and records no loss for RGB gradient stops" do
     shading = <<~PS
-      << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0]
+      << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0] /Extend [true true]
          /Function << /FunctionType 2 /C0 [1 0 0] /C1 [0 0 1] /N 1 >> >> shfill
     PS
     svg, ledger = render(shading * 2)
@@ -79,7 +79,7 @@ RSpec.describe Postsvg::Visitors::PsVisitor::Color do # rubocop:disable RSpec/Sp
 
   it "preserves the two circle centers and radii of radial shadings" do
     svg, ledger = render(<<~PS)
-      << /ShadingType 3 /ColorSpace /DeviceGray /Coords [12 15 4 20 25 40]
+      << /ShadingType 3 /ColorSpace /DeviceGray /Coords [12 15 4 20 25 40] /Extend [true true]
          /Function << /FunctionType 2 /C0 [0] /C1 [1] /N 1 >> >> shfill
     PS
 
@@ -92,7 +92,7 @@ RSpec.describe Postsvg::Visitors::PsVisitor::Color do # rubocop:disable RSpec/Sp
     svg, ledger = render(<<~PS)
       /Pattern setcolorspace
       << /PatternType 2 /Shading
-         << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 20 0]
+         << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 20 0] /Extend [true true]
             /Function << /FunctionType 2 /C0 [0] /C1 [1] /N 1 >> >> >> setpattern
       #{fill}
     PS
@@ -143,5 +143,86 @@ RSpec.describe Postsvg::Visitors::PsVisitor::Color do # rubocop:disable RSpec/Sp
 
     expect(svg).to include('fill="#000000"')
     expect(ledger.entries).to contain_exactly(have_attributes(kind: :approximated))
+  end
+
+  {
+    "ICCBased" => "[/ICCBased << /N 3 >>] setcolorspace 30 30 0.2 0.4 0.6 setcolor",
+    "CalGray" => "[/CalGray << /WhitePoint [1 1 1] >>] setcolorspace 30 30 0.5 setcolor",
+  }.each do |family, prefix|
+    it "consumes every #{family} component in setcolor" do
+      visitor = Postsvg::Visitors::PsVisitor.new(builder: Postsvg::SvgBuilder.new)
+      visitor.visit_program(Postscript::Source.parse(prefix))
+
+      expect(visitor.stack).to eq([30, 30])
+      expect(visitor.ledger.entries).to contain_exactly(
+        have_attributes(kind: :approximated, detail: "unsupported color space #{family}: using black"),
+      )
+    end
+  end
+
+  it "records the padding of a shading whose Extend is the default false" do
+    svg, ledger = render(<<~PS)
+      << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0]
+         /Function << /FunctionType 2 /C0 [1 0 0] /C1 [0 0 1] /N 1 >> >> shfill
+    PS
+
+    expect(svg).to include('fill="url(#grad1)"')
+    expect(ledger.entries).to contain_exactly(
+      have_attributes(kind: :approximated, detail: a_string_starting_with("unsupported shading Extend")),
+    )
+  end
+
+  it "evaluates the shading function at the Domain ends for the stops" do
+    svg, ledger = render(<<~PS)
+      << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 100 0] /Extend [true true]
+         /Domain [0.5 1] /Function << /FunctionType 2 /C0 [1 0 0] /C1 [0 0 1] /N 1 >> >> shfill
+    PS
+
+    expect(svg).to include('offset="0" stop-color="#800080"', 'offset="1" stop-color="#0000ff"')
+    expect(ledger.entries).to be_empty
+  end
+
+  it "installs [/Pattern currentcolorspace] when setpattern runs outside a Pattern space" do
+    svg, ledger = render(<<~PS)
+      /DeviceRGB setcolorspace
+      1 0 0 << /PatternType 1 /PaintType 2 >> setpattern
+      #{fill}
+    PS
+
+    expect(svg).to include('fill="#ff0000"')
+    expect(ledger.entries).to contain_exactly(
+      have_attributes(kind: :approximated,
+                      detail: "unsupported uncolored tiling pattern: using its underlying color"),
+    )
+  end
+
+  it "names a string Separation colorant in the ledger" do
+    _svg, ledger = render("[/Separation (Spot) /DeviceRGB { pop 0 1 0 }] setcolorspace 1 setcolor #{fill}")
+
+    expect(ledger.entries.map(&:detail)).to eq(["Separation Spot: using alternate color space"])
+  end
+
+  it "sets an Indexed space's initial color to entry 0" do
+    svg, ledger = render("1 0 0 setrgbcolor [/Indexed /DeviceRGB 1 <00ff00 0000ff>] setcolorspace #{fill}")
+
+    expect(svg).to include('fill="#00ff00"')
+    expect(ledger.entries).to be_empty
+  end
+
+  it "sets a Separation space's initial color to tint 1" do
+    svg, ledger = render("1 0 0 setrgbcolor [/Separation /Spot /DeviceGray { 1 exch sub }] setcolorspace #{fill}")
+
+    expect(svg).to include('fill="#000000"')
+    expect(ledger.entries).to contain_exactly(have_attributes(kind: :approximated))
+  end
+
+  it "paints nothing for a shading in a Separation None space" do
+    svg, ledger = render(<<~PS)
+      << /ShadingType 2 /ColorSpace [/Separation /None /DeviceRGB { dup dup }] /Coords [0 0 100 0]
+         /Function << /FunctionType 2 /C0 [0] /C1 [1] /N 1 >> >> shfill
+    PS
+
+    expect(svg).not_to include("<path", "stop-color=\"none\"")
+    expect(ledger.entries).to contain_exactly(have_attributes(kind: :dropped))
   end
 end

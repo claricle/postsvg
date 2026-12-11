@@ -18,13 +18,25 @@ module Postsvg
         # stack, because the AST builder keeps every literal in the body.
         RUNTIME_KEYWORDS = %w[setcolorspace setcolor setpattern shfill].freeze
 
+        # Component counts of the CIE-based spaces, which have no sRGB
+        # mapping yet but must still consume their setcolor operands.
+        CIE_COMPONENTS = {
+          "CalGray" => 1, "CIEBasedA" => 1,
+          "CalRGB" => 3, "Lab" => 3, "CIEBasedABC" => 3, "CIEBasedDEF" => 3,
+          "CIEBasedDEFG" => 4
+        }.freeze
+
+        # setcolorspace also sets the space's initial color (PLRM 4.8):
+        # Indexed index 0, Separation/DeviceN tint 1.0, otherwise black.
+        # A Separation/DeviceN loss is recorded here, once per space.
         def visit_setcolorspace(_op, _ctx)
           space = @stack.pop
           case color_family(space)
-          when *DEVICE_COLORS.keys
-            set_paint(Postscript::Color::BLACK, color_space: space)
-          else
-            @graphics.update(color_space: space)
+          when "Pattern" then @graphics.update(color_space: space)
+          when "Indexed", "Separation", "DeviceN"
+            initial = Array.new(component_count(space)) { color_family(space) == "Indexed" ? 0 : 1.0 }
+            set_paint(space_color(space, initial, "setcolorspace"), color_space: space)
+          else set_paint(Postscript::Color::BLACK, color_space: space)
           end
         end
 
@@ -33,17 +45,27 @@ module Postsvg
           if color_family(space) == "Pattern"
             apply_pattern(@stack.pop, space)
           else
-            set_paint(space_color(space, pop_components(space), "setcolor"))
+            set_paint(space_color(space, pop_components(space), "setcolor", record_tint: false))
           end
         end
 
+        # Outside a Pattern space, setpattern first installs
+        # [/Pattern currentcolorspace] (PLRM setpattern).
         def visit_setpattern(_op, _ctx)
-          apply_pattern(@stack.pop, @graphics.current.color_space)
+          pattern = @stack.pop
+          space = @graphics.current.color_space
+          unless color_family(space) == "Pattern"
+            space = ["Pattern", space || "DeviceGray"]
+            @graphics.update(color_space: space)
+          end
+          apply_pattern(pattern, space)
         end
 
         def visit_shfill(_op, _ctx)
           shading = @stack.pop
           paint = shading_paint(shading, "shfill")
+          return unless paint
+
           ctx = @graphics.current
           bbox = color_numbers(shading_value(shading, "BBox"))
           d = @builder.shading_path(ctx.ctm, bbox: (bbox if bbox&.size == 4))
@@ -98,6 +120,8 @@ module Postsvg
           case color_family(space)
           when "Indexed", "Separation" then 1
           when "DeviceN" then color_array(color_array(space)&.at(1))&.length || 0
+          when "ICCBased" then numeric_value(shading_value(color_array(space)&.at(1), "N")).to_i
+          when *CIE_COMPONENTS.keys then CIE_COMPONENTS.fetch(color_family(space))
           else DEVICE_COLORS.fetch(color_family(space), [nil, 0]).last
           end
         end
@@ -106,15 +130,17 @@ module Postsvg
           @stack.pop(component_count(space)).map { |value| numeric_value(value) }
         end
 
-        def space_color(space, components, feature)
+        # record_tint: false skips the Separation/DeviceN entry, which
+        # setcolorspace has already recorded for the current space.
+        def space_color(space, components, feature, record_tint: true)
           family = color_family(space)
           case family
           when *DEVICE_COLORS.keys
             device_color(family, components, feature)
           when "Indexed"
-            indexed_color(color_array(space), components.first, feature)
+            indexed_color(color_array(space), components.first, feature, record_tint)
           when "Separation", "DeviceN"
-            tint_color(color_array(space), components, feature)
+            tint_color(color_array(space), components, feature, record_tint)
           else
             unsupported_paint(feature, "color space #{family}", "black")
           end
@@ -129,12 +155,14 @@ module Postsvg
           Postscript::Color.public_send(method, *values)
         end
 
-        def indexed_color(space, index, feature)
+        def indexed_color(space, index, feature, record_tint)
           _, base, limit, lookup = space
           index = index.to_i.clamp(0, [0, numeric_value(limit).to_i].max)
           count = component_count(base)
           values = indexed_components(lookup, index, count)
-          return space_color(base, values, feature) if values&.length == count
+          if values&.length == count
+            return space_color(base, values, feature, record_tint: record_tint)
+          end
 
           unsupported_paint(feature, "Indexed lookup", "black")
         end
@@ -147,22 +175,37 @@ module Postsvg
           entry&.bytes&.map { |byte| byte / 255.0 }
         end
 
-        def tint_color(space, components, feature)
-          _, names, alternate, procedure = space
-          names = (color_array(names) || [names]).map { |name| normalize_key(name) }
+        def tint_color(space, components, feature, record_tint)
+          names = colorant_names(space)
           if names.all?("None")
-            @ledger.record(direction: :ps_to_svg, feature: feature,
-                           kind: :dropped, detail: "#{color_family(space)} None: no paint")
+            record_none_space(space, feature) if record_tint
             return nil
           end
           return Postscript::Color.gray(1 - components.first.to_f.clamp(0, 1)) if names == ["All"]
 
+          _, _, alternate, procedure = space
           values = procedure_components(procedure, components, component_count(alternate))
           label = "#{color_family(space)} #{names.join(', ')}"
           return unsupported_paint(feature, "tint transform for #{label}", "black") unless values
 
-          record_color_loss(feature, "#{label}: using alternate color space")
+          record_color_loss(feature, "#{label}: using alternate color space") if record_tint
           space_color(alternate, values, feature)
+        end
+
+        # Colorant names may be names or strings, e.g. /Spot or (Spot).
+        def colorant_names(space)
+          names = color_array(space)&.at(1)
+          (color_array(names) || [names]).map { |name| string_value(name) || normalize_key(name) }
+        end
+
+        def none_space?(space)
+          %w[Separation DeviceN].include?(color_family(space)) &&
+            colorant_names(space).all?("None")
+        end
+
+        def record_none_space(space, feature)
+          @ledger.record(direction: :ps_to_svg, feature: feature,
+                         kind: :dropped, detail: "#{color_family(space)} None: no paint")
         end
 
         def procedure_components(procedure, inputs, count)
@@ -220,14 +263,16 @@ module Postsvg
           type = numeric_value(shading_value(shading, "ShadingType"))
           function = shading_value(shading, "Function")
           space = shading_value(shading, "ColorSpace")
+          if none_space?(space)
+            record_none_space(space, feature)
+            return nil
+          end
+
           first = color_numbers(shading_value(function, "C0"))
           coords = color_numbers(shading_value(shading, "Coords"))
           if shading_gradient?(type, coords, function)
-            exponent = shading_value(function, "N")
-            if exponent && numeric_value(exponent) != 1
-              record_color_loss(feature, "unsupported shading interpolation: using linear stops")
-            end
-            stops = shading_stops(space, first, function, feature)
+            record_shading_losses(shading, function, feature)
+            stops = shading_stops(space, function, shading_domain(shading), feature)
             id = register_shading_gradient(type, coords, stops)
             return "url(##{id})"
           end
@@ -253,10 +298,41 @@ module Postsvg
           coords&.size == 6 && coords[2] >= 0 && coords[5].positive?
         end
 
-        def shading_stops(space, first, function, feature)
-          last = color_numbers(shading_value(function, "C1"))
-          [{ offset: 0, color: space_color(space, first || [0], feature) },
-           { offset: 1, color: space_color(space, last || [1], feature) }]
+        # SVG gradients always pad past their ends; PS paints nothing
+        # there unless /Extend is [true true] (the default is false).
+        def record_shading_losses(shading, function, feature)
+          exponent = shading_value(function, "N")
+          if exponent && numeric_value(exponent) != 1
+            record_color_loss(feature, "unsupported shading interpolation: using linear stops")
+          end
+          extend = color_array(shading_value(shading, "Extend")) || []
+          return if extend.length == 2 && extend.all? { |flag| extend_flag?(flag) }
+
+          record_color_loss(feature, "unsupported shading Extend false: padding past the gradient ends")
+        end
+
+        # Inside a literal array, true is a Boolean::True operator node.
+        def extend_flag?(flag)
+          flag == true || flag.is_a?(Postscript::Model::Operators::Boolean::True)
+        end
+
+        def shading_domain(shading)
+          domain = color_numbers(shading_value(shading, "Domain"))
+          domain&.size == 2 ? domain : [0, 1]
+        end
+
+        # Stops are the type 2 function evaluated at the domain ends:
+        # C0 + t^N * (C1 - C0).
+        def shading_stops(space, function, domain, feature)
+          first = color_numbers(shading_value(function, "C0")) || [0]
+          last = color_numbers(shading_value(function, "C1")) || [1]
+          exponent = numeric_value(shading_value(function, "N") || 1)
+          domain.each_with_index.map do |t, index|
+            weight = t.to_f.clamp(0, 1)**exponent
+            values = first.zip(last).map { |c0, c1| c0 + (weight * ((c1 || c0) - c0)) }
+            { offset: index,
+              color: space_color(space, values, feature, record_tint: index.zero?) }
+          end
         end
 
         def register_shading_gradient(type, coords, stops)
