@@ -29,9 +29,13 @@ module Postsvg
 
       def translate(element, context)
         handler = handler_for(element)
-        return unless handler
+        if handler.nil? || handler == Handlers::OpenHandler
+          name = element.is_a?(Svg::OpenElement) ? element.name : element.element_name
+          context.ledger.record(direction: :svg_to_ps, feature: name,
+                                kind: :dropped, detail: "unsupported SVG element")
+        end
 
-        handler.call(element, context)
+        handler&.call(element, context)
       end
     end
   end

@@ -49,6 +49,13 @@ module Postsvg
         new(document, eps: eps, registry: registry).call
       end
 
+      # @api private
+      def self.call_with_ledger(document, eps: false, registry: nil)
+        ledger = Ledger.new
+        renderer = new(document, eps: eps, registry: registry || default_registry)
+        [renderer.call(ledger: ledger), ledger]
+      end
+
       attr_reader :document, :eps, :registry
 
       def initialize(document, eps:, registry:)
@@ -57,13 +64,13 @@ module Postsvg
         @registry = registry
       end
 
-      def call
+      def call(ledger: Ledger.new)
         emitter = RecordEmitter.new
         bbox = compute_viewport_bbox
         context = Context.new(emitter: emitter,
                               bounding_box: bbox,
                               clip_path_registry: document.clip_paths,
-                              options: { eps: eps })
+                              options: { eps: eps }, ledger: ledger)
         dispatch(document.root_element, context)
         build_program(emitter, context)
       end
