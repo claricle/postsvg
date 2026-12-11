@@ -708,6 +708,8 @@ following topics:
   PostScript operations map to SVG
 * link:docs/postscript/implementation-notes.adoc[Implementation notes] -
   Postsvg-specific details and design decisions
+* link:docs/color-policy.adoc[Color policy] - How PostScript color
+  spaces map to SVG paint, and what is recorded when the mapping is lossy
 
 === Supported PostScript operations
 
