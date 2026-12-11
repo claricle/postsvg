@@ -84,8 +84,14 @@ module Postsvg
         @stack << node
       end
 
-      # Default: unhandled operator becomes a comment.
-      def visit_unknown(operator, _ctx)
+      # Default: unhandled operator becomes a comment. Keywords the parser
+      # does not model yet but a visitor module handles (Color::RUNTIME_KEYWORDS)
+      # are routed to their visit_* method instead.
+      def visit_unknown(operator, ctx)
+        if Color::RUNTIME_KEYWORDS.include?(operator.keyword)
+          return public_send(:"visit_#{operator.keyword}", operator, ctx)
+        end
+
         @ledger.record(direction: :ps_to_svg, feature: operator.keyword,
                        kind: :dropped, detail: "unhandled operator")
         @builder.comment("unhandled operator: #{operator.keyword}")

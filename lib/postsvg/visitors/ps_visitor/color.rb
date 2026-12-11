@@ -12,10 +12,15 @@ module Postsvg
           "DeviceCMYK" => [:cmyk, 4],
         }.freeze
 
-        def visit_setcolorspace(op, _ctx)
-          space = color_operand(op.space)
-          family = color_family(space)
-          case family
+        # Level 2/3 color operators. The released postscript parser may
+        # leave these as UnknownOperator; PsVisitor#visit_unknown routes
+        # them here. Their operands are always read from the runtime
+        # stack, because the AST builder keeps every literal in the body.
+        RUNTIME_KEYWORDS = %w[setcolorspace setcolor setpattern shfill].freeze
+
+        def visit_setcolorspace(_op, _ctx)
+          space = @stack.pop
+          case color_family(space)
           when *DEVICE_COLORS.keys
             set_paint(Postscript::Color::BLACK, color_space: space)
           else
@@ -32,12 +37,12 @@ module Postsvg
           end
         end
 
-        def visit_setpattern(op, _ctx)
-          apply_pattern(color_operand(op.pattern), @graphics.current.color_space)
+        def visit_setpattern(_op, _ctx)
+          apply_pattern(@stack.pop, @graphics.current.color_space)
         end
 
-        def visit_shfill(op, _ctx)
-          shading = color_operand(op.shading)
+        def visit_shfill(_op, _ctx)
+          shading = @stack.pop
           paint = shading_paint(shading, "shfill")
           ctx = @graphics.current
           bbox = color_numbers(shading_value(shading, "BBox"))
@@ -76,15 +81,6 @@ module Postsvg
 
         def set_paint(paint, **state)
           @graphics.update(fill_color: paint, stroke_color: paint, **state)
-        end
-
-        # Fixed operands occur both as literals and as fields on the node.
-        # Computed operands are available only on the runtime stack.
-        def color_operand(value)
-          runtime = value.is_a?(Model::Literals::ArrayLiteral) ? value.elements : value
-          return @stack.pop if value.is_a?(Model::Computed) || @stack.last.equal?(runtime)
-
-          runtime
         end
 
         def color_array(value)
