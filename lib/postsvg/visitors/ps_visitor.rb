@@ -29,11 +29,12 @@ module Postsvg
       autoload :Container, "postsvg/visitors/ps_visitor/container"
       autoload :Common, "postsvg/visitors/ps_visitor/common"
 
-      attr_reader :graphics, :stack, :path, :builder
+      attr_reader :graphics, :stack, :path, :builder, :ledger
 
-      def initialize(builder:, graphics: GraphicsStack.new)
+      def initialize(builder:, graphics: GraphicsStack.new, ledger: Ledger.new)
         @builder = builder
         @graphics = graphics
+        @ledger = ledger
         @stack = [] # operand stack for execution semantics
         @path = PathState.new
         @saved_paths = []
@@ -85,6 +86,8 @@ module Postsvg
 
       # Default: unhandled operator becomes a comment.
       def visit_unknown(operator, _ctx)
+        @ledger.record(direction: :ps_to_svg, feature: operator.keyword,
+                       kind: :dropped, detail: "unhandled operator")
         @builder.comment("unhandled operator: #{operator.keyword}")
       end
 
