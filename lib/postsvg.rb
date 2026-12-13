@@ -27,29 +27,32 @@ module Postsvg
   Color        = Postscript::Color
   FormatNumber = Postscript::FormatNumber
 
-  ParseError              = Postscript::ParseError
-  LexError                = Postscript::LexError
-  SyntaxError             = Postscript::SyntaxError
-  StackUnderflowError     = Postscript::StackUnderflowError
-  UndefinedOperatorError  = Postscript::UndefinedOperatorError
-  RecursionLimitError     = Postscript::RecursionLimitError
-  RenderError             = Postscript::RenderError
-  SerializeError          = Postscript::SerializeError
-  ExitSignal              = Postscript::ExitSignal
-  QuitSignal              = Postscript::QuitSignal
-
   # ============================================================
-  # Errors that originate in the SVG side (kept here, not in postscript).
+  # Errors.
   # ============================================================
+  #
+  # `postsvg/errors` owns the whole hierarchy and is the ONLY file that
+  # declares a Postsvg error: the PS-side names alias their +postscript+
+  # owners (whose superclass is fixed there), and the SVG-side classes are
+  # defined in that file. Declaring any of them in a second place is what
+  # made `Postsvg::Error` unloadable (`TypeError: superclass mismatch`).
   autoload :Error, "postsvg/errors"
+  autoload :ParseError, "postsvg/errors"
+  autoload :LexError, "postsvg/errors"
+  autoload :SyntaxError, "postsvg/errors"
+  autoload :RenderError, "postsvg/errors"
+  autoload :StackUnderflowError, "postsvg/errors"
+  autoload :UndefinedOperatorError, "postsvg/errors"
+  autoload :RecursionLimitError, "postsvg/errors"
+  autoload :SizeLimitError, "postsvg/errors"
+  autoload :SerializeError, "postsvg/errors"
   autoload :TranslationError, "postsvg/errors"
   autoload :UnsupportedElementError, "postsvg/errors"
   autoload :UnresolvedReferenceError, "postsvg/errors"
-
-  # Legacy alias for RenderError (postsvg 0.1 API).
-  ConversionError = RenderError
-  # Legacy alias for UndefinedOperatorError (postsvg 0.1 API).
-  UnsupportedOperatorError = UndefinedOperatorError
+  autoload :ConversionError, "postsvg/errors"
+  autoload :UnsupportedOperatorError, "postsvg/errors"
+  autoload :ExitSignal, "postsvg/errors"
+  autoload :QuitSignal, "postsvg/errors"
 
   # ============================================================
   # Rendering / SVG-side types owned by postsvg.
