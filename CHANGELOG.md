@@ -98,6 +98,17 @@ the reverse direction (SVG → PS / EPS).
   instead of eager at file load.
 - 6/6 integration fixtures (colors.ps, example_full.ps, file.ps,
   prog.ps, img.ps, img.eps) now convert without error.
+- `Postsvg::Error` is loadable again, and `rescue Postsvg::Error`
+  catches a failed conversion in either direction. `lib/postsvg/errors.rb`
+  still redeclared the pre-0.2 PS-side classes that `lib/postsvg.rb`
+  now aliases from the `postscript` gem, so the first reference to
+  `Postsvg::Error` raised `TypeError: superclass mismatch for class
+  ParseError` — which also turned every CLI conversion error into a raw
+  backtrace instead of `Conversion error: ...`. The hierarchy now has a
+  single definition site: `Postsvg::Error` aliases `Postscript::Error`
+  (the base class of the errors the `postscript` gem raises), and the
+  SVG-side classes inherit from it. `Postsvg::SizeLimitError` is
+  exported again instead of raising `NameError`.
 
 ### Test coverage
 
