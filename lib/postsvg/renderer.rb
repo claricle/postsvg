@@ -29,7 +29,7 @@ module Postsvg
       @options = options
       @builder = SvgBuilder.new
       @ledger = Ledger.new
-      @visitor = Visitors::PsVisitor.new(builder: @builder, ledger: @ledger)
+      @visitor = Visitors::PsVisitor.new(builder: @builder, ledger: @ledger, options: @options)
     end
 
     def call

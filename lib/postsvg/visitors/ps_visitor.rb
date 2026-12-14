@@ -29,12 +29,13 @@ module Postsvg
       autoload :Container, "postsvg/visitors/ps_visitor/container"
       autoload :Common, "postsvg/visitors/ps_visitor/common"
 
-      attr_reader :graphics, :stack, :path, :builder, :ledger
+      attr_reader :graphics, :stack, :path, :builder, :ledger, :options
 
-      def initialize(builder:, graphics: GraphicsStack.new, ledger: Ledger.new)
+      def initialize(builder:, graphics: GraphicsStack.new, ledger: Ledger.new, options: Options.new)
         @builder = builder
         @graphics = graphics
         @ledger = ledger
+        @options = options
         @stack = [] # operand stack for execution semantics
         @path = PathState.new
         @saved_paths = []
