@@ -68,6 +68,20 @@ module Postsvg
   # A reference (clip-path, gradient, pattern) could not be resolved.
   class UnresolvedReferenceError < TranslationError; end
 
+  # Strict mode: the conversion recorded at least one loss and the caller
+  # asked not to accept degraded output. +ledger+ holds the losses that
+  # triggered the failure.
+  class LossError < Error
+    attr_reader :ledger
+
+    def initialize(ledger)
+      @ledger = ledger
+      super("strict mode: conversion recorded #{ledger.size} " \
+            "#{ledger.size == 1 ? 'loss' : 'losses'} " \
+            "(#{ledger.summary_text})")
+    end
+  end
+
   # Legacy aliases kept so older rescue clauses still match.
   ConversionError = RenderError
   UnsupportedOperatorError = UndefinedOperatorError

@@ -29,17 +29,25 @@ module Postsvg
         end
 
         # Resolve a value to a number, looking up names in the dict
-        # stack when possible. Falls back to 0 for unknown values.
+        # stack when possible. A value that stays unknown is
+        # approximated by 0 and recorded in the ledger.
         def numeric_value(value)
           case value
           when Numeric then value
           when Model::Literals::Number then value.value
           when Model::Literals::Name
             entry = lookup_dict(value.value)
-            entry ? numeric_value(entry) : 0
-          when Model::Computed then 0
-          else 0
+            entry ? numeric_value(entry) : unknown_number(value)
+          else unknown_number(value)
           end
+        end
+
+        def unknown_number(value)
+          origin = value.is_a?(Model::Computed) ? "computed by #{value.operator_keyword}" : "not statically known"
+          @ledger.record(direction: :ps_to_svg, feature: "operand",
+                         kind: :approximated,
+                         detail: "operand #{origin}; using 0")
+          0
         end
 
         def lookup_dict(name)
