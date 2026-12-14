@@ -72,6 +72,13 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
       expect { Postsvg.to_svg_with_ledger(source("(A) show", move: ""), text: mode, fonts: fonts) }
         .to raise_error(Postsvg::RenderError, "show: nocurrentpoint")
     end
+
+    it "clears the current point after show then fill in #{mode} mode" do
+      ps = source("0 0 moveto (A) show fill (B) show", move: "")
+
+      expect { Postsvg.to_svg(ps, text: mode, fonts: fonts) }
+        .to raise_error(Postsvg::RenderError, /nocurrentpoint/)
+    end
   end
 
   it "renders text at the point set by moveto in text mode" do
