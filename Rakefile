@@ -26,6 +26,18 @@ namespace :round_trip do
   end
 end
 
+namespace :coverage do
+  desc "Regenerate the measured PS operator and DSC coverage census"
+  task :ps do
+    require_relative "spec/support/coverage/ps_operator_census"
+    require "fileutils"
+
+    output = File.join(__dir__, "docs/coverage/ps-operators.adoc")
+    FileUtils.mkdir_p(File.dirname(output))
+    File.binwrite(output, Coverage::PsOperatorCensus.new.report)
+  end
+end
+
 # Link checking tasks
 namespace :check do
   desc "Check internal documentation links only (recommended for CI)"
