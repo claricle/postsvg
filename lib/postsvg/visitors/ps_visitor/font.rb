@@ -93,7 +93,7 @@ module Postsvg
         private
 
         def text_value(text)
-          text.is_a?(Model::Literals::StringLiteral) ? text.value : text.to_s
+          string_value(text) || text.to_s
         end
 
         def path_position
