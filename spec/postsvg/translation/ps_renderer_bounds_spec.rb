@@ -27,5 +27,9 @@ RSpec.describe Postsvg::Translation::PsRenderer do
         ["%%BoundingBox: 26 74 514 605"],
       )
     end
+
+    it "reflects the drawing inside the nonzero-origin SVG viewBox" do
+      expect(svg).to include('transform="translate(0 679) scale(1 -1)"')
+    end
   end
 end
