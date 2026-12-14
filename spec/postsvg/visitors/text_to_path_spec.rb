@@ -69,11 +69,18 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
     )
   end
 
-  it "keeps text visible when charpath cannot resolve a font" do
-    svg, ledger = render("(A) false charpath fill", {})
+  {
+    "discarded" => "(A) false charpath newpath",
+    "used for clipping" => "(A) true charpath clip 0 0 moveto 100 0 lineto 100 100 lineto 0 100 lineto closepath fill",
+  }.each do |use, body|
+    it "drops an unresolved glyph outline when charpath is #{use} without painting text" do
+      svg, ledger = render(body, {})
 
-    expect(svg).to include(">A</text>")
-    expect(ledger.entries.map { |entry| [entry.feature, entry.kind] }).to eq([["charpath", :approximated]])
+      expect(svg).to eq(Postsvg.to_svg(source(body)))
+      expect(ledger.entries.map { |entry| [entry.feature, entry.kind, entry.detail] }).to eq(
+        [["charpath", :dropped, "unsupported font PostsvgTest: no font mapping, glyph outlines dropped"]],
+      )
+    end
   end
 
   it "raises a Postsvg error naming a missing mapped font and its path" do

@@ -85,9 +85,7 @@ module Postsvg
         def visit_charpath(_op, _ctx)
           return append_charpath if options.text == :path
 
-          @ledger.record(direction: :ps_to_svg, feature: "charpath",
-                         kind: :dropped, detail: "requires font metrics")
-          @builder.comment("charpath: requires font metrics")
+          drop_charpath("requires font metrics")
         end
 
         private
@@ -144,8 +142,13 @@ module Postsvg
           glyphs, reason = outline_run(text)
           return advance_text_position(*append_glyphs(glyphs, path_position)) if glyphs
 
-          record_font_loss("charpath", reason, "text not converted to paths")
-          emit_text(text, path_position)
+          drop_charpath("unsupported font #{@graphics.current.font_name}: #{reason}, glyph outlines dropped")
+        end
+
+        def drop_charpath(detail)
+          @ledger.record(direction: :ps_to_svg, feature: "charpath",
+                         kind: :dropped, detail: detail)
+          @builder.comment("charpath: requires font metrics")
         end
 
         def show_outline(glyphs)
