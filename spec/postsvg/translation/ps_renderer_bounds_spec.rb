@@ -18,5 +18,14 @@ RSpec.describe Postsvg::Translation::PsRenderer do
       expect(svg).to include('transform="translate(0 721)"')
       expect(svg).to include('viewBox="26 74 488 531"')
     end
+
+    it "preserves the source bounding box in the emitted EPS" do
+      eps = Postsvg.to_eps(svg)
+
+      pending("SVG-to-PS bounds follow-up: emitted 26 -646 514 605 after the visitor fix")
+      expect(eps.lines.grep(/^%%BoundingBox:/).map(&:chomp)).to eq(
+        ["%%BoundingBox: 26 74 514 605"],
+      )
+    end
   end
 end
