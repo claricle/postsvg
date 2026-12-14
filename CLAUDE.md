@@ -51,6 +51,12 @@ identifies a bug requiring follow-up; `non_goal` records intentional loss
 checks apply even to marked fixtures. See the README Round-trip section for
 the supported subset, comparison precision and parser-callable parity hook.
 
+Run `bundle exec rake ledger:corpus` to regenerate
+`spec/fixtures/ledger/corpus.yml`. It records ledgers or typed conversion
+errors for the PS/EPS fixtures in `spec/fixtures/ps2svg` and the SVG fixtures
+in `spec/fixtures/round_trip`. The corpus spec compares the entire report
+in memory. Regenerate and review the YAML for intentional changes.
+
 ## Architecture
 
 ```

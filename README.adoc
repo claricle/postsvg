@@ -380,6 +380,16 @@ native engine is unavailable, examples skip with an explicit reason. These
 skips do not establish native parity; see
 `spec/fixtures/round_trip/README.adoc` for prerequisites and marker behavior.
 
+=== Corpus loss report
+
+Run `bundle exec rake ledger:corpus` to regenerate
+link:spec/fixtures/ledger/corpus.yml[the pinned corpus report]. It covers
+every PS/EPS fixture under `spec/fixtures/ps2svg` and every SVG fixture under
+`spec/fixtures/round_trip`. Each fixture has either a ledger or a typed
+conversion error. The corpus spec regenerates the report in memory and
+compares it with the pinned file. Review and include the regenerated YAML
+when losses or conversion errors change intentionally.
+
 == Command-line interface
 
 [[cli]]
