@@ -86,7 +86,10 @@ module Postsvg
       end
 
       # Default: unhandled operator becomes a comment.
-      def visit_unknown(operator, _ctx)
+      def visit_unknown(operator, ctx)
+        return visit_where(operator, ctx) if operator.keyword == "where"
+        return visit_languagelevel(operator, ctx) if operator.keyword == "languagelevel"
+
         @ledger.record(direction: :ps_to_svg, feature: operator.keyword,
                        kind: :dropped, detail: "unhandled operator")
         @builder.comment("unhandled operator: #{operator.keyword}")

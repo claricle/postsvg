@@ -50,9 +50,9 @@ module Postsvg
           context.record_loss(feature: :text, kind: :approximated,
                               detail: "text bounds estimated without font metrics")
           expand_bbox(context,
-                      element.x, element.y,
+                      element.x, element.y - element.font_size,
                       element.x + (element.content.to_s.length * element.font_size / 2.0),
-                      element.y + element.font_size)
+                      element.y + (element.font_size / 4.0))
         end
 
         def self.record_text_losses(element, context)

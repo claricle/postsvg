@@ -46,7 +46,7 @@ module Postsvg
       end
 
       def translate(element, context)
-        context.within_element do
+        context.within_element(element) do
           handler = handler_for(element)
           record_unsupported_element(element, handler, context)
           record_dropped_attributes(element, context)
