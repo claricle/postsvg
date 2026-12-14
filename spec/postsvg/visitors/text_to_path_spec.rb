@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "tempfile"
 
 RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
   let(:font_file) { fixture_path("fonts/postsvg-test.ttf") }
@@ -88,5 +89,16 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
 
     expect { render("(A) show", { "PostsvgTest" => missing }) }
       .to raise_error(Postsvg::Error, /PostsvgTest.*#{Regexp.escape(missing)}/)
+  end
+
+  [12, 100].each do |length|
+    it "raises a Postsvg error naming a mapped font truncated to #{length} bytes and its path" do
+      Tempfile.create(["postsvg-truncated-font", ".ttf"]) do |file|
+        File.binwrite(file.path, File.binread(font_file, length))
+
+        expect { render("(A) show", { "PostsvgTest" => file.path }) }
+          .to raise_error(Postsvg::RenderError, /cannot read font "PostsvgTest" at #{Regexp.escape(file.path.inspect)}:/)
+      end
+    end
   end
 end

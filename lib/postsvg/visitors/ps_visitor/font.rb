@@ -237,7 +237,7 @@ module Postsvg
           require "fontisan"
           @outline_fonts ||= {}
           @outline_fonts[path] ||= Fontisan::FontLoader.load(path)
-        rescue SystemCallError, IOError => e
+        rescue SystemCallError, IOError, RuntimeError => e
           raise RenderError, "cannot read font #{name.inspect} at #{path.inspect}: #{e.message}"
         end
 
