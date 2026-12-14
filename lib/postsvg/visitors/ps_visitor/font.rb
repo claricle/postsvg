@@ -57,8 +57,11 @@ module Postsvg
 
         def visit_show(_op, _ctx)
           text = text_value(@stack.pop)
-          return show_text(text) unless options.text == :path
-          return if @path.empty?
+          path_mode = options.text == :path
+          position = path_mode ? (path_position unless @path.empty?) : @graphics.current.last_text_position
+          raise RenderError, "show: nocurrentpoint" unless position
+
+          return show_text(text, position) unless path_mode
 
           glyphs, reason = outline_run(text)
           return show_outline(glyphs) if glyphs
@@ -66,7 +69,7 @@ module Postsvg
           record_font_loss("show", reason, "text not converted to paths")
           # Keep the current point with zero advance, as stringwidth does
           # when metrics are unavailable.
-          emit_text(text, path_position)
+          emit_text(text, position)
         end
 
         def visit_xyshow(_op, _ctx)
@@ -100,9 +103,7 @@ module Postsvg
           { x: @path.current_x, y: @path.current_y }
         end
 
-        def show_text(text, pos = @graphics.current.last_text_position)
-          return unless pos
-
+        def show_text(text, pos)
           emit_text(text, pos)
           @path.reset
           @graphics.update(last_text_position: nil)

@@ -7,12 +7,12 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
   let(:font_file) { fixture_path("fonts/postsvg-test.ttf") }
   let(:fonts) { { "PostsvgTest" => font_file } }
 
-  def source(body)
+  def source(body, move: "10 15 moveto")
     <<~PS
       %!PS-Adobe-3.0
       %%BoundingBox: 0 0 100 100
       /PostsvgTest findfont 20 scalefont setfont
-      10 15 moveto
+      #{move}
       #{body}
     PS
   end
@@ -23,6 +23,20 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
 
   def outline(svg)
     svg[/<path d="([^"]+)"/, 1]
+  end
+
+  %i[text path].each do |mode|
+    it "raises nocurrentpoint for show in #{mode} mode without a moveto" do
+      expect { Postsvg.to_svg_with_ledger(source("(A) show", move: ""), text: mode, fonts: fonts) }
+        .to raise_error(Postsvg::RenderError, "show: nocurrentpoint")
+    end
+  end
+
+  it "renders text at the point set by moveto in text mode" do
+    svg, ledger = Postsvg.to_svg_with_ledger(source("(A) show"), text: :text)
+
+    expect(svg).to match(/<text\b[^>]*>A<\/text>/)
+    expect(ledger.entries).to be_empty
   end
 
   it "passes the renderer options to its visitor" do
