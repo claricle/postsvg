@@ -39,6 +39,21 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
     expect(ledger.entries).to be_empty
   end
 
+  it "renders consecutive shows in text mode without another moveto" do
+    svg = Postsvg.to_svg(source("(A) show (B) show"))
+
+    expect(svg.scan(/<text\b[^>]*>([^<]+)<\/text>/).flatten).to eq(%w[A B])
+  end
+
+  it "renders consecutive mapped shows and advances the second glyph in path mode" do
+    svg, ledger = render("(A) show (A) show")
+
+    expect(svg.scan(/<path d="([^"]+)"/).flatten).to match(
+      [/\AM 10 15\b/, /\AM 22 15\b/],
+    )
+    expect(ledger.entries).to be_empty
+  end
+
   it "passes the renderer options to its visitor" do
     options = Postsvg::Options.new(text: :path, fonts: fonts)
     renderer = Postsvg::Renderer.new(Postscript::Source.parse(source("(A) show")), options)
