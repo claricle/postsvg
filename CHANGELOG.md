@@ -4,6 +4,33 @@ All notable changes to Postsvg will be documented in this file.
 
 ## [Unreleased]
 
+### Added — 2026-12-14
+
+**Conversion loss ledger, report and strict mode.**
+
+Every conversion records what it could not represent, and a strict mode
+fails the conversion instead of degrading the output.
+
+* `Postsvg::Ledger` — the append-only loss record, in execution order. An
+  entry carries `direction`, `feature`, `kind`, `location` and `detail`.
+  `kind` is `dropped` or `approximated`. The ledger serializes to a hash,
+  YAML and JSON, all with an `entries` array and a `summary` that counts
+  each kind, and `to_text` prints one line per loss.
+* `Postsvg.to_svg_with_ledger`, `to_ps_with_ledger`,
+  `to_eps_with_ledger` and the alias `convert_with_ledger` — return the
+  output and its ledger.
+* `strict: true` on the conversion methods raises `Postsvg::LossError`,
+  which carries the ledger that failed the conversion.
+* Nine loss sites joined the ten that already recorded: the default page
+  size and an operand read as 0 in the PS→SVG direction, `put`,
+  `putinterval` and every `showpage` after the first in the same
+  direction, and the default page size, `stroke-dasharray` and the corner
+  radii of `<rect>` in the SVG→PS direction, together with the attributes
+  that direction cannot represent (`clip-path`, `opacity`,
+  `fill-opacity`, `stroke-opacity`, `filter`, `mask`).
+* `--report json|text` on every conversion command prints the loss report,
+  and `--strict` writes no output and exits with status 3.
+
 ### Added — 2026-07-27
 
 **0.2.0 — PS/EPS ⇔ SVG bidirectional pipeline.**

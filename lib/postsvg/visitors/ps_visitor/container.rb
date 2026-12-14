@@ -47,6 +47,9 @@ module Postsvg
         def visit_put(_op, _ctx)
           # PS put mutates in place. Our value objects are immutable.
           # Marked as a comment in the output so the gap is visible.
+          @ledger.record(direction: :ps_to_svg, feature: "put",
+                         kind: :dropped,
+                         detail: "in-place mutation is not supported; the value is not stored")
           @builder.comment("put: in-place mutation not supported")
         end
 
@@ -66,6 +69,9 @@ module Postsvg
         end
 
         def visit_putinterval(_op, _ctx)
+          @ledger.record(direction: :ps_to_svg, feature: "putinterval",
+                         kind: :dropped,
+                         detail: "in-place mutation is not supported; the substring is not stored")
           @builder.comment("putinterval: in-place mutation not supported")
         end
 
