@@ -135,23 +135,173 @@ ps2svg/img.ps:
   ledger:
     entries:
     - direction: ps_to_svg
-      feature: where
+      feature: bind
       kind: dropped
       location: file
       detail: unhandled operator
     - direction: ps_to_svg
-      feature: languagelevel
+      feature: bind
       kind: dropped
       location: file
       detail: unhandled operator
     - direction: ps_to_svg
-      feature: operand
-      kind: approximated
+      feature: bind
+      kind: dropped
       location: file
-      detail: operand not statically known; using 0
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: bind
+      kind: dropped
+      location: file
+      detail: unhandled operator
+    - direction: ps_to_svg
+      feature: rectclip
+      kind: dropped
+      location: file
+      detail: unhandled operator
     summary:
-      dropped: 2
-      approximated: 1
+      dropped: 33
+      approximated: 0
 ps2svg/new_tests/01_paths.ps:
   status: ok
   ledger:

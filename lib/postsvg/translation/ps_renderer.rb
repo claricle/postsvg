@@ -72,7 +72,7 @@ module Postsvg
                               clip_path_registry: document.clip_paths,
                               options: { eps: eps }, ledger: ledger)
         dispatch(document.root_element, context)
-        build_program(emitter, context, bbox)
+        build_program(emitter, context)
       end
 
       private
@@ -96,16 +96,16 @@ module Postsvg
 
       # SVG's y axis points down; PostScript's points up. Convert once at
       # the document boundary, before any authored element transforms.
-      def coordinate_conversion(flip_y)
+      def coordinate_conversion(bbox)
         emitter = RecordEmitter.new
         emitter.emit(Model::Operators::Transformations::Translate.new(
-                       tx: 0, ty: flip_y,
+                       tx: 0, ty: bbox[3] - bbox[1],
                      ))
         emitter.emit(Model::Operators::Transformations::Scale.new(sx: 1, sy: -1))
         emitter.records
       end
 
-      def build_program(emitter, context, viewport)
+      def build_program(emitter, context)
         bbox = context.bounding_box
         header_bbox =
           if bbox.empty?
@@ -114,18 +114,13 @@ module Postsvg
           else
             bbox.to_a
           end
-        # Bounds may grow, but the document's coordinate system must not.
-        viewport_bounds = viewport.empty? ? header_bbox : viewport.to_a
-        flip_y = viewport_bounds[1] + viewport_bounds[3]
-        header_bbox = [header_bbox[0], flip_y - header_bbox[3],
-                       header_bbox[2], flip_y - header_bbox[1]]
         header = Model::Program::Header.new(
           bounding_box: header_bbox,
           epsf: eps,
           title: "Translated by Postsvg #{::Postsvg::VERSION}",
         )
         Model::Program.new(header: header,
-                           body: coordinate_conversion(flip_y) + emitter.records)
+                           body: coordinate_conversion(header_bbox) + emitter.records)
       end
 
       # No viewport and no painted geometry leave nothing to put in the

@@ -178,6 +178,15 @@ RSpec.describe "PsVisitor container behavior" do
     visitor
   end
 
+  it "fills a runtime array in stack order" do
+    expect(evaluate("99 10 20 2 array astore").stack).to eq([99, [10, 20]])
+  end
+
+  it "concatenates a runtime matrix inside a bound procedure" do
+    visitor = evaluate("/cm { 6 array astore concat } bind def 1 0 0 1 10 20 cm")
+    expect(visitor.graphics.current.ctm.apply_point(0, 0)).to eq(x: 10, y: 20)
+  end
+
   it "length works on strings and arrays" do
     expect(evaluate("(hello) length").stack.last).to eq(5)
     expect(evaluate("[1 2 3] length").stack.last).to eq(3)

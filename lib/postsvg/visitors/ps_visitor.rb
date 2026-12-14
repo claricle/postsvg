@@ -90,6 +90,8 @@ module Postsvg
         return visit_where(operator, ctx) if operator.keyword == "where"
         return visit_languagelevel(operator, ctx) if operator.keyword == "languagelevel"
 
+        return visit_new_array if operator.keyword == "array"
+
         @ledger.record(direction: :ps_to_svg, feature: operator.keyword,
                        kind: :dropped, detail: "unhandled operator")
         @builder.comment("unhandled operator: #{operator.keyword}")

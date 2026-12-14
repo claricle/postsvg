@@ -7,15 +7,9 @@ module Postsvg
         extend Shared
 
         def self.call(element, context)
-          if element.transform.nil? || element.transform.empty?
-            descend(element, context)
-            return
-          end
-
-          context.emitter.emit(Model::Operators::GraphicsState::Gsave.new)
-          emit_transform(element, context)
+          # SVG root: descend into children. Header / viewBox are
+          # captured by the PsRenderer; no records needed here.
           descend(element, context)
-          context.emitter.emit(Model::Operators::GraphicsState::Grestore.new)
         end
 
         # Walks an element's +children+ using the default registry.

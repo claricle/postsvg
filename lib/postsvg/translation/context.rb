@@ -23,15 +23,10 @@ module Postsvg
         @ledger = ledger
         @location = Ledger::FILE_LOCATION
         @element_index = 0
-        @bounds_transform = Matrix.new
       end
 
       def expand_bbox!(x_range, y_range)
-        points = [x_range.begin, x_range.end].product([y_range.begin, y_range.end])
-        transformed = points.map { |x, y| @bounds_transform.apply_point(x, y) }
-        xs = transformed.map { |point| point[:x] }
-        ys = transformed.map { |point| point[:y] }
-        @bounding_box = @bounding_box.expand(xs.min..xs.max, ys.min..ys.max)
+        @bounding_box = @bounding_box.expand(x_range, y_range)
       end
 
       def eps?
@@ -50,18 +45,13 @@ module Postsvg
       # translated. Elements are numbered from 1 in the order the
       # translation visits them, starting at the root element, because
       # the SVG document model carries no source positions.
-      def within_element(element = nil)
-        outer_transform = @bounds_transform
-        if element&.transform
-          @bounds_transform = @bounds_transform.multiply(element.transform.composite)
-        end
+      def within_element
         outer_location = @location
         @element_index += 1
         @location = "element #{@element_index}"
         yield
       ensure
         @location = outer_location
-        @bounds_transform = outer_transform
       end
     end
   end

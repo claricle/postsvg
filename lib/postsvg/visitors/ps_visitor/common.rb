@@ -8,6 +8,19 @@ module Postsvg
       # re-defining them. DRY: previously +normalize_key+ existed
       # in both Dictionary and Container.
       module Common
+        # The parser substitutes zero when a procedure has no static
+        # operands. Prefer the invocation's numeric stack values in that case.
+        def drawing_operands(*literal)
+          runtime = @stack.last(literal.size)
+          if runtime == literal ||
+              (@recursion_depth.positive? && literal.all?(&:zero?) &&
+               runtime.size == literal.size && runtime.all?(Numeric))
+            return @stack.pop(literal.size)
+          end
+
+          literal
+        end
+
         # Convert a key from any literal-typed value to the canonical
         # string form used in dictionary lookups.
         def normalize_key(key)

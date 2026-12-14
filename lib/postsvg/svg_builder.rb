@@ -35,7 +35,6 @@ module Postsvg
 
       @svg_open = true
       @header_height = height
-      @viewbox_y = viewbox.to_s.split[1].to_f
       @buffer << %(<?xml version="1.0" encoding="UTF-8"?>\n)
       @buffer << %(<svg xmlns="http://www.w3.org/2000/svg" )
       @buffer << %(viewBox="#{viewbox}" )
@@ -44,7 +43,7 @@ module Postsvg
     end
 
     def open_y_flip_group
-      open_group(transform: "translate(0 #{num(@header_height + (2 * @viewbox_y))}) scale(1 -1)")
+      open_group(transform: "translate(0 #{num(@header_height)}) scale(1 -1)")
     end
 
     def open_group(transform: nil, clip_path_id: nil)

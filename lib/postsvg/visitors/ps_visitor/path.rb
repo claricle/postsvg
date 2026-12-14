@@ -16,8 +16,9 @@ module Postsvg
 
         def visit_moveto(op, _ctx)
           @path.matrix ||= @graphics.current.ctm
-          @path.move_to(op.x, op.y)
-          @graphics.update(last_text_position: { x: op.x, y: op.y })
+          x, y = drawing_operands(op.x, op.y)
+          @path.move_to(x, y)
+          @graphics.update(last_text_position: { x: x, y: y })
         end
 
         def visit_rmoveto(op, _ctx)
@@ -31,7 +32,7 @@ module Postsvg
         end
 
         def visit_lineto(op, _ctx)
-          @path.line_to(op.x, op.y)
+          @path.line_to(*drawing_operands(op.x, op.y))
         end
 
         def visit_rlineto(op, _ctx)
@@ -39,7 +40,7 @@ module Postsvg
         end
 
         def visit_curveto(op, _ctx)
-          @path.curve_to(op.x1, op.y1, op.x2, op.y2, op.x3, op.y3)
+          @path.curve_to(*drawing_operands(op.x1, op.y1, op.x2, op.y2, op.x3, op.y3))
         end
 
         def visit_rcurveto(op, _ctx)
