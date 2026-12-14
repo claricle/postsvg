@@ -40,6 +40,30 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
 
         expect(svg).to include('clip-path="url(#clip1)"', "C 14 28.3333 18 28.3333 22 15 Z")
       end
+
+      context "with an open path" do
+        let(:open_path) { "0 0 moveto 50 0 lineto 50 50 lineto" }
+
+        it "renders text at the current point as it does without clipping" do
+          svg = Postsvg.to_svg(source("#{open_path} #{operator} (A) show"), text: :text)
+          unclipped = Postsvg.to_svg(source("#{open_path} (A) show"), text: :text)
+          text_element = /<text\b[^>]*>A<\/text>/
+
+          expect(svg[text_element]).to include('x="50" y="-50"')
+          expect(svg[text_element]).to eq(unclipped[text_element])
+        end
+
+        it "renders the mapped glyph at the current point as it does without clipping" do
+          svg = Postsvg.to_svg(source("#{open_path} #{operator} (A) show"), text: :path, fonts: fonts)
+          unclipped = Postsvg.to_svg(source("#{open_path} (A) show"), text: :path, fonts: fonts)
+          # The painted glyph follows the clipping geometry in the SVG.
+          glyph = svg.scan(/<path d="([^"]+)"/).flatten.last
+
+          expect(glyph).to start_with("M 50 50 ")
+          expect(glyph).to eq(outline(unclipped))
+          expect(svg).to include('clip-path="url(#clip1)"')
+        end
+      end
     end
   end
 
