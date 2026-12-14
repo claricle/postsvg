@@ -63,7 +63,7 @@ module Postsvg
           return show_text(text, position) unless options.text == :path
 
           glyphs, reason = outline_run(text)
-          return show_outline(glyphs) if glyphs
+          return show_outline(glyphs, position) if glyphs
 
           record_font_loss("show", reason, "text not converted to paths")
           # Keep the current point with zero advance, as stringwidth does
@@ -154,8 +154,7 @@ module Postsvg
           @builder.comment("charpath: requires font metrics")
         end
 
-        def show_outline(glyphs)
-          position = path_position
+        def show_outline(glyphs, position)
           endpoint = paint_glyphs(glyphs, position)
           advance_text_position(*endpoint)
         end

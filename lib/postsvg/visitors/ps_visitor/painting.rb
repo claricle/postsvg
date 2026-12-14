@@ -27,8 +27,11 @@ module Postsvg
 
           path_d = @path.to_path_d(@graphics.current.ctm)
           clip_id = @builder.register_clip_path(path_d)
-          @graphics.update(clip_paths: @graphics.current.clip_paths + [clip_id])
-          clear_current_path
+          ctx = @graphics.current
+          # Keep the text origin when consuming the clip geometry for SVG.
+          @graphics.update(clip_paths: ctx.clip_paths + [clip_id],
+                           last_text_position: ctx.last_text_position || path_position)
+          @path.reset
         end
 
         def visit_eoclip(_op, _ctx)

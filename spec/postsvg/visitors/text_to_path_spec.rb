@@ -25,6 +25,24 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
     svg[/<path d="([^"]+)"/, 1]
   end
 
+  %w[clip eoclip].each do |operator|
+    context "when #{operator} precedes show" do
+      let(:clipped_show) { source("50 15 lineto 50 50 lineto closepath #{operator} (A) show") }
+
+      it "renders text at the saved origin" do
+        svg = Postsvg.to_svg(clipped_show)
+
+        expect(svg).to match(/<text\b[^>]* x="10" y="-15"[^>]*>A<\/text>/)
+      end
+
+      it "renders the mapped glyph at the saved origin" do
+        svg = Postsvg.to_svg(clipped_show, text: :path, fonts: fonts)
+
+        expect(svg).to include('clip-path="url(#clip1)"', "C 14 28.3333 18 28.3333 22 15 Z")
+      end
+    end
+  end
+
   %i[text path].each do |mode|
     it "raises nocurrentpoint for show in #{mode} mode without a moveto" do
       expect { Postsvg.to_svg_with_ledger(source("(A) show", move: ""), text: mode, fonts: fonts) }
