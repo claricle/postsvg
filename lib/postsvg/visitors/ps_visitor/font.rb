@@ -64,7 +64,9 @@ module Postsvg
           return show_outline(glyphs) if glyphs
 
           record_font_loss("show", reason, "text not converted to paths")
-          show_text(text, path_position)
+          # Keep the current point with zero advance, as stringwidth does
+          # when metrics are unavailable.
+          emit_text(text, path_position)
         end
 
         def visit_xyshow(_op, _ctx)
@@ -214,9 +216,12 @@ module Postsvg
           path = options.fonts[name]
           return [nil, "no font mapping"] unless path
 
-          build_glyph_run(load_outline_font(name, path), text, outlines)
+          build_glyph_run(load_outline_font(path), text, outlines)
         rescue Fontisan::Error
           [nil, "font outlines or metrics unavailable"]
+        rescue SystemCallError, IOError, RuntimeError, ArgumentError, TypeError => e
+          # Fontisan can parse glyph and metric tables after loading the font.
+          raise RenderError, "cannot read font #{name.inspect} at #{path.inspect}: #{e.message}"
         end
 
         def build_glyph_run(font, text, outlines)
@@ -233,12 +238,10 @@ module Postsvg
           [glyphs, nil]
         end
 
-        def load_outline_font(name, path)
+        def load_outline_font(path)
           require "fontisan"
           @outline_fonts ||= {}
           @outline_fonts[path] ||= Fontisan::FontLoader.load(path)
-        rescue SystemCallError, IOError, RuntimeError => e
-          raise RenderError, "cannot read font #{name.inspect} at #{path.inspect}: #{e.message}"
         end
 
         def outline_restriction(accessor)

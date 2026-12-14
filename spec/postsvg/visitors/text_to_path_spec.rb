@@ -70,6 +70,14 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
     )
   end
 
+  it "keeps and records each consecutive show with an unmapped font" do
+    svg, ledger = render("(A) show (B) show", {})
+
+    expect(svg.scan(/<text\b[^>]*>([^<]+)<\/text>/).flatten).to eq(%w[A B])
+    expect(ledger.entries.map { |entry| [entry.feature, entry.kind] })
+      .to eq([["show", :approximated], ["show", :approximated]])
+  end
+
   {
     "discarded" => "(A) false charpath newpath",
     "used for clipping" => "(A) true charpath clip 0 0 moveto 100 0 lineto 100 100 lineto 0 100 lineto closepath fill",
@@ -98,6 +106,22 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
 
         expect { render("(A) show", { "PostsvgTest" => file.path }) }
           .to raise_error(Postsvg::RenderError, /cannot read font "PostsvgTest" at #{Regexp.escape(file.path.inspect)}:/)
+      end
+    end
+  end
+
+  %w[show stringwidth].each do |operator|
+    it "names the mapped font and path when #{operator} reads corrupt horizontal metrics" do
+      Tempfile.create(["postsvg-bad-metrics", ".ttf"]) do |file|
+        data = File.binread(font_file)
+        # The fixture's hhea directory entry stores its table offset at byte 8.
+        hhea_entry = data.index("hhea")
+        hhea_offset = data.byteslice(hhea_entry + 8, 4).unpack1("N")
+        data[hhea_offset + 34, 2] = "\x00\x00" # numberOfHMetrics
+        File.binwrite(file.path, data)
+
+        expect { render("(A) #{operator}", { "PostsvgTest" => file.path }) }
+          .to raise_error(Postsvg::RenderError, /PostsvgTest.*#{Regexp.escape(file.path.inspect)}.*numberOfHMetrics/)
       end
     end
   end
