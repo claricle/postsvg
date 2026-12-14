@@ -182,6 +182,19 @@ RSpec.describe "PsVisitor container behavior" do
     expect(evaluate("99 10 20 2 array astore").stack).to eq([99, [10, 20]])
   end
 
+  it "allocates a large runtime array initialized with nulls" do
+    expect(evaluate("100000 array").stack.last).to eq(Array.new(100_000))
+  end
+
+  it "renders paths after allocating a large runtime array" do
+    svg = Postsvg.to_svg("100000 array pop 0 0 moveto 1 1 lineto stroke")
+    expect(svg).to include('d="M 0 0 L 1 1"')
+  end
+
+  it "rejects negative array sizes" do
+    expect { evaluate("-1 array") }.to raise_error(Postscript::RenderError, "array: invalid size")
+  end
+
   it "concatenates a runtime matrix inside a bound procedure" do
     visitor = evaluate("/cm { 6 array astore concat } bind def 1 0 0 1 10 20 cm")
     expect(visitor.graphics.current.ctm.apply_point(0, 0)).to eq(x: 10, y: 20)

@@ -102,7 +102,7 @@ module Postsvg
 
         def visit_new_array
           size = pop_number.to_i
-          raise RenderError, "array: invalid size" unless (0..65_535).cover?(size)
+          raise RenderError, "array: invalid size" if size.negative?
 
           @stack << RuntimeArray.new(size)
         end
