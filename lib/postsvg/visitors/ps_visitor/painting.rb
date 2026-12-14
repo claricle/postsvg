@@ -9,17 +9,17 @@ module Postsvg
       module Painting
         def visit_stroke(_op, _ctx)
           flush_path(:stroke)
-          @path.reset
+          clear_current_path
         end
 
         def visit_fill(_op, _ctx)
           flush_path(:fill)
-          @path.reset
+          clear_current_path
         end
 
         def visit_eofill(_op, _ctx)
           flush_path(:fill)
-          @path.reset
+          clear_current_path
         end
 
         def visit_clip(_op, _ctx)
@@ -27,7 +27,10 @@ module Postsvg
 
           path_d = @path.to_path_d(@graphics.current.ctm)
           clip_id = @builder.register_clip_path(path_d)
-          @graphics.update(clip_paths: @graphics.current.clip_paths + [clip_id])
+          ctx = @graphics.current
+          # Clipping preserves the current point, which may have moved since moveto.
+          @graphics.update(clip_paths: ctx.clip_paths + [clip_id],
+                           last_text_position: path_position)
           @path.reset
         end
 

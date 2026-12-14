@@ -56,17 +56,19 @@ module Postsvg
         end
 
         def visit_show(_op, _ctx)
+          position = @path.empty? ? @graphics.current.last_text_position : path_position
+          raise RenderError, "show: nocurrentpoint" unless position
+
           text = text_value(@stack.pop)
-          return show_text(text) unless options.text == :path
-          return if @path.empty?
+          return show_text(text, position) unless options.text == :path
 
           glyphs, reason = outline_run(text)
-          return show_outline(glyphs) if glyphs
+          return show_outline(glyphs, position) if glyphs
 
           record_font_loss("show", reason, "text not converted to paths")
           # Keep the current point with zero advance, as stringwidth does
           # when metrics are unavailable.
-          emit_text(text, path_position)
+          emit_text(text, position)
         end
 
         def visit_xyshow(_op, _ctx)
@@ -100,12 +102,11 @@ module Postsvg
           { x: @path.current_x, y: @path.current_y }
         end
 
-        def show_text(text, pos = @graphics.current.last_text_position)
-          return unless pos
-
+        def show_text(text, pos)
           emit_text(text, pos)
+          # Keep the saved text origin with zero advance when metrics are unavailable.
           @path.reset
-          @graphics.update(last_text_position: nil)
+          @graphics.update(last_text_position: pos)
         end
 
         def emit_text(text, pos)
@@ -153,8 +154,7 @@ module Postsvg
           @builder.comment("charpath: requires font metrics")
         end
 
-        def show_outline(glyphs)
-          position = path_position
+        def show_outline(glyphs, position)
           endpoint = paint_glyphs(glyphs, position)
           advance_text_position(*endpoint)
         end

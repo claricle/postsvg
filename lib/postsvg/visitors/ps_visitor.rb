@@ -127,6 +127,7 @@ module Postsvg
           @commands = []
           @current_x = 0.0
           @current_y = 0.0
+          @subpath_start = nil
         end
 
         def empty?
@@ -142,12 +143,14 @@ module Postsvg
           @commands << "M #{fmt(x)} #{fmt(y)}"
           @current_x = x.to_f
           @current_y = y.to_f
+          @subpath_start = [@current_x, @current_y]
         end
 
         def move_to_rel(dx, dy)
           @commands << "m #{fmt(dx)} #{fmt(dy)}"
           @current_x += dx.to_f
           @current_y += dy.to_f
+          @subpath_start = [@current_x, @current_y]
         end
 
         def line_to(x, y)
@@ -189,6 +192,7 @@ module Postsvg
 
         def close
           @commands << "Z"
+          @current_x, @current_y = @subpath_start if @subpath_start
         end
 
         def reset
@@ -196,6 +200,7 @@ module Postsvg
           @commands = []
           @current_x = 0.0
           @current_y = 0.0
+          @subpath_start = nil
         end
 
         def to_path_d(paint_matrix = @matrix || Matrix.new)

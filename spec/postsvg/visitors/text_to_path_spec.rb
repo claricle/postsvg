@@ -7,12 +7,12 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
   let(:font_file) { fixture_path("fonts/postsvg-test.ttf") }
   let(:fonts) { { "PostsvgTest" => font_file } }
 
-  def source(body)
+  def source(body, move: "10 15 moveto")
     <<~PS
       %!PS-Adobe-3.0
       %%BoundingBox: 0 0 100 100
       /PostsvgTest findfont 20 scalefont setfont
-      10 15 moveto
+      #{move}
       #{body}
     PS
   end
@@ -23,6 +23,110 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
 
   def outline(svg)
     svg[/<path d="([^"]+)"/, 1]
+  end
+
+  %w[clip eoclip].each do |operator|
+    context "when #{operator} precedes show" do
+      let(:clipped_show) { source("50 15 lineto 50 50 lineto closepath #{operator} (A) show") }
+
+      it "renders text at the saved origin" do
+        svg = Postsvg.to_svg(clipped_show)
+
+        expect(svg).to match(/<text\b[^>]* x="10" y="-15"[^>]*>A<\/text>/)
+      end
+
+      it "renders the mapped glyph at the saved origin" do
+        svg = Postsvg.to_svg(clipped_show, text: :path, fonts: fonts)
+
+        expect(svg).to include('clip-path="url(#clip1)"', "C 14 28.3333 18 28.3333 22 15 Z")
+      end
+
+      context "with an open path" do
+        let(:open_path) { "0 0 moveto 50 0 lineto 50 50 lineto" }
+
+        it "renders text at the current point as it does without clipping" do
+          svg = Postsvg.to_svg(source("#{open_path} #{operator} (A) show"), text: :text)
+          unclipped = Postsvg.to_svg(source("#{open_path} (A) show"), text: :text)
+          text_element = /<text\b[^>]*>A<\/text>/
+
+          expect(svg[text_element]).to include('x="50" y="-50"')
+          expect(svg[text_element]).to eq(unclipped[text_element])
+        end
+
+        it "renders the mapped glyph at the current point as it does without clipping" do
+          svg = Postsvg.to_svg(source("#{open_path} #{operator} (A) show"), text: :path, fonts: fonts)
+          unclipped = Postsvg.to_svg(source("#{open_path} (A) show"), text: :path, fonts: fonts)
+          # The painted glyph follows the clipping geometry in the SVG.
+          glyph = svg.scan(/<path d="([^"]+)"/).flatten.last
+
+          expect(glyph).to start_with("M 50 50 ")
+          expect(glyph).to eq(outline(unclipped))
+          expect(svg).to include('clip-path="url(#clip1)"')
+        end
+      end
+    end
+  end
+
+  %i[text path].each do |mode|
+    it "raises nocurrentpoint for show in #{mode} mode without a moveto" do
+      expect { Postsvg.to_svg_with_ledger(source("(A) show", move: ""), text: mode, fonts: fonts) }
+        .to raise_error(Postsvg::RenderError, "show: nocurrentpoint")
+    end
+
+    it "clears the current point after show then fill in #{mode} mode" do
+      ps = source("0 0 moveto (A) show fill (B) show", move: "")
+
+      expect { Postsvg.to_svg(ps, text: mode, fonts: fonts) }
+        .to raise_error(Postsvg::RenderError, /nocurrentpoint/)
+    end
+  end
+
+  it "renders text at the point set by moveto in text mode" do
+    svg, ledger = Postsvg.to_svg_with_ledger(source("(A) show"), text: :text)
+
+    expect(svg).to match(/<text\b[^>]*>A<\/text>/)
+    expect(ledger.entries).to be_empty
+  end
+
+  text_modes = %i[text path]
+  {
+    "stroke" => "10 10 moveto 20 20 lineto stroke",
+    "fill" => "10 10 moveto 20 20 lineto 30 10 lineto fill",
+    "newpath" => "10 10 moveto newpath",
+  }.each do |operator, program|
+    text_modes.each do |mode|
+      it "raises nocurrentpoint after #{operator} in #{mode} mode" do
+        ps = source("#{program} (A) show", move: "")
+        expect { Postsvg.to_svg(ps, text: mode, fonts: fonts) }
+          .to raise_error(Postsvg::RenderError, "show: nocurrentpoint")
+      end
+    end
+  end
+
+  {
+    "lineto" => ["10 10 lineto", "10", "-10"],
+    "arc" => ["50 50 10 0 360 arc", "60", "-50"],
+  }.each do |operator, (program, x, y)|
+    it "renders show at the point tracked after #{operator} without moveto" do
+      ps = source("#{program} (A) show", move: "")
+      expect(Postsvg.to_svg(ps)).to match(/<text\b[^>]* x="#{x}" y="#{y}"[^>]*>A<\/text>/)
+      expect(outline(Postsvg.to_svg(ps, text: :path, fonts: fonts))).to start_with("M #{x} #{y.delete_prefix('-')}")
+    end
+  end
+
+  it "renders consecutive shows in text mode without another moveto" do
+    svg = Postsvg.to_svg(source("(A) show (B) show"))
+
+    expect(svg.scan(/<text\b[^>]*>([^<]+)<\/text>/).flatten).to eq(%w[A B])
+  end
+
+  it "renders consecutive mapped shows and advances the second glyph in path mode" do
+    svg, ledger = render("(A) show (A) show")
+
+    expect(svg.scan(/<path d="([^"]+)"/).flatten).to match(
+      [/\AM 10 15\b/, /\AM 22 15\b/],
+    )
+    expect(ledger.entries).to be_empty
   end
 
   it "passes the renderer options to its visitor" do
