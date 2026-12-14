@@ -154,6 +154,58 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
     expect(renderer.visitor.stack.last(2)).to eq([20.5, 5.0])
   end
 
+  context "with hex-string operands" do
+    {
+      "<41>" => "A",
+      "<41 20\n41>" => "A A",
+      "<412>" => "A ",
+      "<4a4B>" => "JK",
+      "<>" => "",
+    }.each do |operand, text|
+      it "renders #{operand.inspect} as its decoded text in default mode" do
+        svg, ledger = Postsvg.to_svg_with_ledger(source("#{operand} show"))
+
+        expect(svg).to eq(Postsvg.to_svg(source("(#{text}) show")))
+        expect(ledger.entries).to be_empty
+      end
+    end
+
+    { "<41>" => "A", "<412041>" => "A A", "<412>" => "A " }.each do |operand, text|
+      it "uses identical outlines for #{operand} show and charpath" do
+        shown, show_ledger = render("#{operand} show")
+        filled, charpath_ledger = render("#{operand} false charpath fill")
+        literal, = render("(#{text}) show")
+
+        expect(shown).to eq(literal)
+        expect(outline(shown)).to eq(outline(filled))
+        expect(shown).not_to include("<text")
+        expect(show_ledger.entries + charpath_ledger.entries).to be_empty
+      end
+    end
+
+    ["show", "false charpath"].each do |operator|
+      it "consumes the hex string and uses real advances for #{operator} and stringwidth" do
+        renderer = Postsvg::Renderer.new(
+          Postscript::Source.parse(source("<412041> #{operator} currentpoint <412041> stringwidth")),
+          Postsvg::Options.new(text: :path, fonts: fonts),
+        )
+        renderer.call
+
+        expect(renderer.visitor.stack.last(4)).to eq([39.0, 15.0, 29.0, 0])
+        expect(renderer.visitor.stack.grep(Postscript::Model::Literals::HexLiteral)).to be_empty
+      end
+    end
+
+    it "keeps decoded text and declares exactly one loss for an unmapped font" do
+      svg, ledger = render("<41> show", {})
+
+      expect(svg).to eq(Postsvg.to_svg(source("(A) show")))
+      expect(ledger.entries.map { |entry| [entry.feature, entry.kind, entry.detail] }).to eq(
+        [["show", :approximated, "unsupported font PostsvgTest: no font mapping, text not converted to paths"]],
+      )
+    end
+  end
+
   it "records one approximated loss when an unmapped font stays as text" do
     svg, ledger = render("(A) show", {})
 
