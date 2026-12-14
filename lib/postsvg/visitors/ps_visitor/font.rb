@@ -56,12 +56,11 @@ module Postsvg
         end
 
         def visit_show(_op, _ctx)
-          path_mode = options.text == :path
-          position = path_mode ? (path_position unless @path.empty?) : @graphics.current.last_text_position
+          position = @path.empty? ? @graphics.current.last_text_position : path_position
           raise RenderError, "show: nocurrentpoint" unless position
 
           text = text_value(@stack.pop)
-          return show_text(text, position) unless path_mode
+          return show_text(text, position) unless options.text == :path
 
           glyphs, reason = outline_run(text)
           return show_outline(glyphs) if glyphs
@@ -107,6 +106,7 @@ module Postsvg
           emit_text(text, pos)
           # Keep the saved text origin with zero advance when metrics are unavailable.
           @path.reset
+          @graphics.update(last_text_position: pos)
         end
 
         def emit_text(text, pos)

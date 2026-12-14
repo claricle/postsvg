@@ -39,6 +39,32 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
     expect(ledger.entries).to be_empty
   end
 
+  text_modes = %i[text path]
+  {
+    "stroke" => "10 10 moveto 20 20 lineto stroke",
+    "fill" => "10 10 moveto 20 20 lineto 30 10 lineto fill",
+    "newpath" => "10 10 moveto newpath",
+  }.each do |operator, program|
+    text_modes.each do |mode|
+      it "raises nocurrentpoint after #{operator} in #{mode} mode" do
+        ps = source("#{program} (A) show", move: "")
+        expect { Postsvg.to_svg(ps, text: mode, fonts: fonts) }
+          .to raise_error(Postsvg::RenderError, "show: nocurrentpoint")
+      end
+    end
+  end
+
+  {
+    "lineto" => ["10 10 lineto", "10", "-10"],
+    "arc" => ["50 50 10 0 360 arc", "60", "-50"],
+  }.each do |operator, (program, x, y)|
+    it "renders show at the point tracked after #{operator} without moveto" do
+      ps = source("#{program} (A) show", move: "")
+      expect(Postsvg.to_svg(ps)).to match(/<text\b[^>]* x="#{x}" y="#{y}"[^>]*>A<\/text>/)
+      expect(outline(Postsvg.to_svg(ps, text: :path, fonts: fonts))).to start_with("M #{x} #{y.delete_prefix('-')}")
+    end
+  end
+
   it "renders consecutive shows in text mode without another moveto" do
     svg = Postsvg.to_svg(source("(A) show (B) show"))
 

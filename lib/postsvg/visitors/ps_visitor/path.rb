@@ -11,7 +11,7 @@ module Postsvg
       # Other mid-path CTM changes retain the existing paint-time behavior.
       module Path
         def visit_newpath(_op, _ctx)
-          @path.reset
+          clear_current_path
         end
 
         def visit_moveto(op, _ctx)
@@ -64,6 +64,11 @@ module Postsvg
         end
 
         private
+
+        def clear_current_path
+          @path.reset
+          @graphics.update(last_text_position: nil)
+        end
 
         # Convert a PS arc into one or two SVG arc commands. PS arcs
         # are parametrised by center, radius, angle range. SVG arcs
