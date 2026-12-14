@@ -10,6 +10,8 @@ module Postsvg
 
     def initialize(eps: false, width: nil, height: nil, viewbox_override: nil,
                    verbose: false, page_size: nil, text: :text, fonts: {})
+      raise ArgumentError, "text must be :text or :path, got #{text.inspect}" unless %i[text path].include?(text)
+
       @eps = eps
       @width = width
       @height = height
@@ -17,7 +19,11 @@ module Postsvg
       @verbose = verbose
       @page_size = page_size || DEFAULT_PAGE_SIZE
       @text = text
-      @fonts = fonts.to_h { |name, path| [name.dup.freeze, path.dup.freeze] }.freeze
+      @fonts = fonts.to_h do |name, path|
+        raise ArgumentError, "fonts keys must be String font names, got #{name.inspect}" unless name.is_a?(String)
+
+        [name.dup.freeze, path.dup.freeze]
+      end.freeze
       freeze
     end
 

@@ -40,6 +40,18 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
     expect(visitor.options.fonts).to be_empty
   end
 
+  ["path", :paths].each do |mode|
+    it "rejects the invalid text mode #{mode.inspect}" do
+      expect { Postsvg::Options.new(text: mode) }
+        .to raise_error(ArgumentError, /text.*:text.*:path/)
+    end
+  end
+
+  it "rejects symbol font-map keys" do
+    expect { Postsvg::Options.new(fonts: { PostsvgTest: font_file }) }
+      .to raise_error(ArgumentError, /fonts.*String.*PostsvgTest/)
+  end
+
   it "fills the same outline for show and charpath without recording a loss" do
     shown, show_ledger = render("(A) show")
     filled, charpath_ledger = render("(A) false charpath fill")
@@ -99,7 +111,7 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
       .to raise_error(Postsvg::Error, /PostsvgTest.*#{Regexp.escape(missing)}/)
   end
 
-  [12, 100].each do |length|
+  [12, 100, 400].each do |length|
     it "raises a Postsvg error naming a mapped font truncated to #{length} bytes and its path" do
       Tempfile.create(["postsvg-truncated-font", ".ttf"]) do |file|
         File.binwrite(file.path, File.binread(font_file, length))
@@ -108,6 +120,26 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
           .to raise_error(Postsvg::RenderError, /cannot read font "PostsvgTest" at #{Regexp.escape(file.path.inspect)}:/)
       end
     end
+  end
+
+  {
+    "an empty file" => "",
+    "a text file" => "this is not a font" * 50,
+    "a zero-filled file" => "\x00" * 840,
+  }.each do |description, contents|
+    it "raises a Postsvg error naming the mapped font and path for #{description}" do
+      Tempfile.create(["postsvg-invalid-font", ".ttf"]) do |file|
+        File.binwrite(file.path, contents)
+
+        expect { render("(A) show", { "PostsvgTest" => file.path }) }
+          .to raise_error(Postsvg::RenderError, /cannot read font "PostsvgTest" at #{Regexp.escape(file.path.inspect)}:/)
+      end
+    end
+  end
+
+  it "raises a Postsvg error naming the mapped font and path for /dev/null" do
+    expect { render("(A) show", { "PostsvgTest" => "/dev/null" }) }
+      .to raise_error(Postsvg::RenderError, %r{cannot read font "PostsvgTest" at "/dev/null":})
   end
 
   %w[show stringwidth].each do |operator|

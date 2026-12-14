@@ -217,11 +217,11 @@ module Postsvg
           return [nil, "no font mapping"] unless path
 
           build_glyph_run(load_outline_font(path), text, outlines)
-        rescue Fontisan::Error
-          [nil, "font outlines or metrics unavailable"]
-        rescue SystemCallError, IOError, RuntimeError, ArgumentError, TypeError => e
+        rescue Fontisan::InvalidFontError, SystemCallError, IOError, RuntimeError, ArgumentError, TypeError => e
           # Fontisan can parse glyph and metric tables after loading the font.
           raise RenderError, "cannot read font #{name.inspect} at #{path.inspect}: #{e.message}"
+        rescue Fontisan::Error
+          [nil, "font outlines or metrics unavailable"]
         end
 
         def build_glyph_run(font, text, outlines)
@@ -241,7 +241,20 @@ module Postsvg
         def load_outline_font(path)
           require "fontisan"
           @outline_fonts ||= {}
-          @outline_fonts[path] ||= Fontisan::FontLoader.load(path)
+          @outline_fonts[path] ||= read_outline_font(path)
+        end
+
+        def read_outline_font(path)
+          font = Fontisan::FontLoader.load(path, mode: :full, lazy: false)
+          if font.is_a?(Fontisan::SfntFont)
+            font.tables.each do |entry|
+              tag = entry.tag.to_s
+              next if font.table_data(tag).to_s.bytesize == entry.table_length
+
+              raise Fontisan::InvalidFontError, "truncated #{tag.inspect} table"
+            end
+          end
+          font
         end
 
         def outline_restriction(accessor)
