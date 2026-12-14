@@ -73,6 +73,87 @@ RSpec.describe "Text to path" do # rubocop:disable RSpec/DescribeClass
     expect(renderer.visitor.stack.last(4)).to eq([39.0, 15.0, 29.0, 0])
   end
 
+  {
+    "5 7 translate" => [5.0, 8.0],
+    "2 3 scale" => [5.0, 5.0],
+    "90 rotate" => [15.0, -10.0],
+    "[2 0 0 3 4 6] concat" => [3.0, 3.0],
+    "[2 0 0 3 4 6] setmatrix" => [3.0, 3.0],
+  }.each do |transform, position|
+    it "preserves the device current point across #{transform}" do
+      renderer = Postsvg::Renderer.new(
+        Postscript::Source.parse(source("#{transform} currentpoint (A) show currentpoint")),
+        Postsvg::Options.new(text: :path, fonts: fonts),
+      )
+      renderer.call
+
+      expected = position + [position[0] + 12, position[1]]
+      renderer.visitor.stack.last(4).zip(expected).each do |actual, coordinate|
+        expect(actual).to be_within(1e-9).of(coordinate)
+      end
+    end
+  end
+
+  it "uses the preserved point for show and charpath geometry under the new scale" do
+    shown, = render("2 3 scale (A) show")
+    filled, = render("2 3 scale (A) false charpath fill")
+    commands = RoundTrip::SvgSummary.call(shown).first.fetch(:geometry).fetch(:commands)
+
+    expect(commands.first).to eq(["M", 10.0, 85.0])
+    expect(commands).to include(["C", 18.0, 45.0, 26.0, 45.0, 34.0, 85.0])
+    expect(outline(shown)).to eq(outline(filled))
+  end
+
+  it "preserves glyph geometry when the transform changes again before fill" do
+    shown, = render("2 3 scale (A) show")
+    filled, = render("2 3 scale (A) false charpath 7 9 translate fill")
+
+    expect(RoundTrip::SvgSummary.call(filled)).to eq(RoundTrip::SvgSummary.call(shown))
+  end
+
+  it "keeps ordinary and unmapped text at the original device position" do
+    ps = source("2 3 scale (A) show")
+    fallback, ledger = Postsvg.to_svg_with_ledger(ps, text: :path)
+
+    expect(fallback).to eq(Postsvg.to_svg(ps))
+    expect(fallback).to include('x="10" y="-15"')
+    expect(ledger.entries.map(&:kind)).to eq([:approximated])
+    expect(ledger.entries.first.detail).to start_with("unsupported font")
+  end
+
+  it "keeps relative moves and restored points in the active user coordinates" do
+    renderer = Postsvg::Renderer.new(
+      Postscript::Source.parse(source("gsave 2 3 scale 1 2 rmoveto currentpoint grestore currentpoint")),
+      Postsvg::Options.new,
+    )
+    renderer.call
+
+    expect(renderer.visitor.stack.last(4)).to eq([6.0, 7.0, 10.0, 15.0])
+  end
+
+  it "preserves relative path segments when returning to the original matrix" do
+    renderer = Postsvg::Renderer.new(
+      Postscript::Source.parse(source(
+                                 "2 3 scale 1 2 rmoveto 4 5 rlineto [1 0 0 1 0 0] setmatrix currentpoint stroke",
+                               )),
+      Postsvg::Options.new,
+    )
+    svg = renderer.call
+
+    expect(renderer.visitor.stack.last(2)).to eq([20.0, 36.0])
+    expect(svg).to include('d="M 10 15 m 2 6 l 8 15"')
+  end
+
+  it "advances from the preserved endpoint after a second transform change" do
+    renderer = Postsvg::Renderer.new(
+      Postscript::Source.parse(source("2 3 scale (A) show 2 1 scale (A) show currentpoint")),
+      Postsvg::Options.new(text: :path, fonts: fonts),
+    )
+    renderer.call
+
+    expect(renderer.visitor.stack.last(2)).to eq([20.5, 5.0])
+  end
+
   it "records one approximated loss when an unmapped font stays as text" do
     svg, ledger = render("(A) show", {})
 

@@ -8,7 +8,8 @@ module Postsvg
       # identity, the renderer wraps painted paths in a <g transform=>.
       # Arcs retain their construction CTM and are mapped into the paint CTM
       # at emission, whether or not the temporary transform was restored.
-      # Other mid-path CTM changes retain the existing paint-time behavior.
+      # CTM changes re-express the current point without moving constructed
+      # segments in device space.
       module Path
         def visit_newpath(_op, _ctx)
           @path.reset
