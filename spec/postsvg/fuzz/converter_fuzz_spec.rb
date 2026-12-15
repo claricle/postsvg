@@ -75,6 +75,19 @@ RSpec.describe ConverterFuzz do
     expect(expect_conversion("1 2 3 1 1e30 roll", "QA")).to all(include("</svg>"))
   end
 
+  [
+    "-8 0.5 exp string",
+    "-8 0.5 exp index",
+    "-8 0.5 exp sqrt",
+    "-8 0.5 exp 1 lt",
+    "-8 0.5 exp 1 gt { } if",
+    "-8 0.5 exp { } repeat",
+  ].product(%i[to_svg to_svg_with_ledger]).each do |source, entry|
+    it "reports a typed error for a complex result in #{source} through #{entry}" do
+      expect { Postsvg.public_send(entry, source) }.to raise_error(Postsvg::RenderError)
+    end
+  end
+
   it "consumes roll arguments and uses the signed shift modulo the count" do
     visitor = Postsvg::Visitors::PsVisitor.new(builder: Postsvg::SvgBuilder.new)
     visitor.visit_program(Postscript::Source.parse("9 1 2 3 3 -4 roll"))

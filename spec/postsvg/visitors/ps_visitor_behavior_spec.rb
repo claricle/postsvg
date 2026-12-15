@@ -47,6 +47,22 @@ RSpec.describe "PsVisitor arithmetic behavior" do
     expect(evaluate("16 sqrt").stack.last).to eq(4.0)
   end
 
+  it "exp rejects a non-real result before pushing it onto the runtime stack" do
+    expect { evaluate("-8 0.5 exp") }.to raise_error(Postsvg::RenderError, "exp requires a real result")
+  end
+
+  {
+    "-8 2 exp" => 64.0,
+    "-8 3 exp" => -512.0,
+    "-8 -1 exp" => -0.125,
+    "4 0.5 exp" => 2.0,
+    "0 2 exp" => 0.0,
+  }.each do |source, result|
+    it "exp preserves the real result of #{source}" do
+      expect(evaluate(source).stack.last).to eq(result)
+    end
+  end
+
   it "div by zero raises RenderError" do
     expect { evaluate("10 0 div") }.to raise_error(Postsvg::RenderError)
   end

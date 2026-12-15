@@ -113,7 +113,10 @@ module Postsvg
         def visit_exp(_op, _ctx)
           b = pop_runtime_number
           a = pop_runtime_number
-          @stack << (a.to_f**b.to_f)
+          result = a.to_f**b.to_f
+          raise RenderError, "exp requires a real result" unless result.real?
+
+          @stack << result
         end
 
         private
