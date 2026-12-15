@@ -187,7 +187,7 @@ Postsvg.to_eps(svg_string, **opts)
 Postsvg.to_ps_file(input_path, output_path=nil, eps: false, **opts)
 ```
 
-Shared `Postsvg::Options` (frozen struct): `eps`, `width`, `height`, `viewbox_override`, `verbose`, `page_size`, `font_provider`.
+Shared `Postsvg::Options` (frozen struct): `eps`, `width`, `height`, `viewbox_override`, `verbose`, `page_size`, `text`, `fonts`, `font_provider`.
 
 Errors: `Postsvg::ParseError`, `LexError`, `SyntaxError`, `RenderError`, `StackUnderflowError`, `UndefinedOperatorError`, `RecursionLimitError`, `SizeLimitError`, `TranslationError`, `UnsupportedElementError`, `UnresolvedReferenceError`, `SerializeError`. All inherit from `Postsvg::Error`.
 
