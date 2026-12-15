@@ -37,8 +37,9 @@ module Postsvg
           end
         end
 
-        def visit_scalefont(_op, _ctx)
-          size = pop_runtime_number
+        def visit_scalefont(op, _ctx)
+          # An unresolved executable name leaves the font on top with no runtime size.
+          size = @stack.last.is_a?(FontRef) ? op.size : pop_runtime_number
           raise RenderError, "non-finite font size" unless size.finite?
 
           font = @stack.pop

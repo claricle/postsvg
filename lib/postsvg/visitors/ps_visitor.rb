@@ -73,8 +73,8 @@ module Postsvg
         raise SizeLimitError, "operand stack limit exceeded" if @stack.size > MAX_OPERANDS
       end
 
-      def consume_step!
-        @remaining_steps -= 1
+      def consume_step!(cost = 1)
+        @remaining_steps -= cost
         raise SizeLimitError, "execution limit exceeded" if @remaining_steps.negative?
       end
 

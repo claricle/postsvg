@@ -25,9 +25,11 @@ module Postsvg
         def visit_clip(_op, _ctx)
           return if @path.empty?
 
-          path_d = @path.to_path_d(@graphics.current.ctm)
-          clip_id = @builder.register_clip_path(path_d)
           ctx = @graphics.current
+          # Each saved state can retain the entire array copied by the next clip.
+          consume_step!(ctx.clip_paths.length) if @recursion_depth.positive?
+          path_d = @path.to_path_d(ctx.ctm)
+          clip_id = @builder.register_clip_path(path_d)
           # Clipping preserves the current point, which may have moved since moveto.
           @graphics.update(clip_paths: ctx.clip_paths + [clip_id],
                            last_text_position: path_position)

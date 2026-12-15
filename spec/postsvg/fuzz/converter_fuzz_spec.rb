@@ -261,6 +261,22 @@ RSpec.describe ConverterFuzz do
       .to all(be_a(Postsvg::SizeLimitError))
   end
 
+  it "counts clip history copies against the shared procedure budget" do
+    stub_const("Postsvg::Visitors::PsVisitor::MAX_STEPS", 600)
+    clip = "gsave 0 0 moveto 1 1 lineto closepath clip"
+    balanced = "2 { 20 { #{clip} grestore } repeat } repeat"
+    nested = "2 { 20 { #{clip} } repeat } repeat"
+
+    expect(expect_conversion(balanced, "restored clips")).to all(be_a(String))
+    expect(expect_conversion(nested, "accumulated clips")).to all(be_a(Postsvg::SizeLimitError))
+  end
+
+  it "preserves the selected font when a named size has no runtime operand" do
+    source = "/sz 18 def /Times-Roman findfont sz scalefont setfont 10 10 moveto (Hi) show"
+    expect(expect_conversion(source, "named font size"))
+      .to all(include('font-family="Times-Roman"', 'font-size="0"', ">Hi</text>"))
+  end
+
   it "enforces the production execution budget across nested repeats" do
     expect { Postsvg.to_svg("10000 { 10000 { } repeat } repeat") }
       .to raise_error(Postsvg::SizeLimitError, "execution limit exceeded")
