@@ -13,8 +13,8 @@ module Postsvg
       module Font
         # Tracks the current font for later +show+. The visitor
         # pushes FontRef value objects onto the stack.
-        FontRef = Struct.new(:name, :size, :encoding, keyword_init: true) do
-          def initialize(name:, size:, encoding: "StandardEncoding")
+        FontRef = Struct.new(:name, :size, :encoding, :literal, keyword_init: true) do
+          def initialize(name:, size:, encoding: "StandardEncoding", literal: nil)
             super
             freeze
           end
@@ -28,10 +28,13 @@ module Postsvg
           operand = op.name.is_a?(Model::Computed) ? @stack.pop : op.name
           name = string_value(operand) || normalize_key(operand)
           font = @defined_fonts&.[](name)
-          # Only a re-encoded font needs to expose the key below its
-          # literal name for a subsequent /F /NewF findfont ... def.
-          @stack.pop if font && font_literal_on_stack?(op.name)
-          @stack << (font || FontRef.new(name: name, size: nil))
+          if font
+            @stack.pop if font_literal_on_stack?(op.name)
+            @stack << font
+          else
+            # Keep the literal for ordinary selection until a font copy consumes it.
+            @stack << FontRef.new(name: name, size: nil, literal: op.name)
+          end
         end
 
         def visit_scalefont(op, _ctx)

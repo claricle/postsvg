@@ -40,6 +40,21 @@ module Postsvg
       expect(ledger).to be_empty
     end
 
+    it "keeps the base encoding when the new font name precedes findfont" do
+      svg, ledger = render(<<~PS)
+        /NewF /Times-Roman findfont dup length dict begin
+          { 1 index /FID ne {def} {pop pop} ifelse } forall
+          /Encoding ISOLatin1Encoding def
+        currentdict end definefont pop
+        /Times-Roman findfont 14 scalefont setfont 1 2 moveto <E9> show
+        /NewF findfont 14 scalefont setfont 1 20 moveto <E9> show
+      PS
+      expect(svg.scan(%r{<text [^>]*font-family="([^"]+)"[^>]*>(.*?)</text>})).to eq(
+        [["Times-Roman", "Ø"], ["Times-Roman", "é"]],
+      )
+      expect(ledger).to be_empty
+    end
+
     it "decodes literal C3 A9 as two Latin-1 bytes even when they form valid UTF-8" do
       svg, ledger = render(<<~PS)
         #{reencode('ISOLatin1Encoding')}

@@ -82,6 +82,8 @@ module Postsvg
 
           if @stack[-2].is_a?(Font::FontRef) && font_copy_procedure?(@stack.last)
             font, = @stack.pop(2)
+            # Expose the new name in /NewF /Base findfont ... definefont.
+            @stack.pop if font_literal_on_stack?(font.literal)
             # The modeled font dictionary has only these two entries, no FID.
             @dict_stack.last.update(font.dictionary)
             return
