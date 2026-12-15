@@ -1,10 +1,21 @@
 # frozen_string_literal: true
 
 require "spec_helper"
-require "postsvg/encodings"
+require "open3"
 
 module Postsvg
-  RSpec.describe Encodings do
+  RSpec.describe "PostScript font encodings" do
+    it "keeps the encoding tables lazy when loading the font visitor" do
+      script = <<~RUBY
+        require "postsvg"
+        Postsvg::Visitors::PsVisitor.const_get(:Font)
+        puts Postsvg.autoload?(:Encodings)
+      RUBY
+      output, error, status = Open3.capture3(RbConfig.ruby, "-Ilib", "-e", script)
+      expect(status).to be_success, error
+      expect(output.strip).to eq("postsvg/encodings")
+    end
+
     def render(body)
       Postsvg.to_svg_with_ledger("%!PS-Adobe-3.0\n%%BoundingBox: 0 0 100 100\n#{body}\n")
     end

@@ -49,5 +49,4 @@ module Postsvg
       end
     end
   end
-  private_constant :Encodings
 end

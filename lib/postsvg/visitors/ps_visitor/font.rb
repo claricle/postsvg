@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "postsvg/encodings"
-
 module Postsvg
   module Visitors
     class PsVisitor
