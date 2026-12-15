@@ -160,6 +160,8 @@ module Postsvg
         end
 
         def decode_show(bytes)
+          # Each unmapped byte can create a ledger entry as well as SVG text.
+          consume_step!(bytes.bytesize)
           encoding = @graphics.current.font_encoding
           Encodings.decode(bytes, encoding) do |byte|
             @ledger.record(direction: :ps_to_svg, feature: "show", kind: :approximated,

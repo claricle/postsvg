@@ -309,6 +309,20 @@ RSpec.describe ConverterFuzz do
       .to all(be_a(Postsvg::SizeLimitError))
   end
 
+  it "limits a single show before decoding its bytes" do
+    stub_const("Postsvg::Visitors::PsVisitor::MAX_STEPS", 1000)
+    expect(Postsvg.to_svg("0 0 moveto 1000 string show")).to include("</text>")
+    expect { Postsvg.to_svg("0 0 moveto 1001 string show") }
+      .to raise_error(Postsvg::SizeLimitError, "execution limit exceeded")
+  end
+
+  it "counts bytes shown across repeat iterations" do
+    stub_const("Postsvg::Visitors::PsVisitor::MAX_STEPS", 1000)
+    expect(Postsvg.to_svg("2 { 0 0 moveto 400 string show } repeat")).to include("</text>")
+    expect { Postsvg.to_svg("3 { 0 0 moveto 400 string show } repeat") }
+      .to raise_error(Postsvg::SizeLimitError, "execution limit exceeded")
+  end
+
   it "counts clip history copies against the shared procedure budget" do
     stub_const("Postsvg::Visitors::PsVisitor::MAX_STEPS", 600)
     clip = "gsave 0 0 moveto 1 1 lineto closepath clip"
