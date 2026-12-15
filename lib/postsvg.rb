@@ -58,6 +58,9 @@ module Postsvg
   # ============================================================
   # Rendering / SVG-side types owned by postsvg.
   # ============================================================
+  autoload :Encodings, "postsvg/encodings"
+  private_constant :Encodings
+
   autoload :GraphicsContext, "postsvg/graphics_context"
   autoload :GraphicsStack, "postsvg/graphics_stack"
   autoload :PathBuilder, "postsvg/path_builder"

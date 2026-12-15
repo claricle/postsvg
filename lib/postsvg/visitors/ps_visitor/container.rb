@@ -8,6 +8,8 @@ module Postsvg
       # operand at runtime.
       module Container
         def visit_length(op, _ctx)
+          return @stack << @stack.pop.dictionary.size if @stack.last.is_a?(Font::FontRef)
+
           operand = op.operand
           value =
             case operand
@@ -85,6 +87,14 @@ module Postsvg
           body = @stack.pop
           collection = @stack.pop
           return unless body.is_a?(Model::Literals::Procedure)
+
+          if collection.is_a?(Font::FontRef) && font_copy_procedure?(body)
+            # Expose the new name in /NewF /Base findfont ... definefont.
+            @stack.pop if font_literal_on_stack?(collection.literal)
+            # The modeled font dictionary has only these two entries, no FID.
+            @dict_stack.last.update(collection.dictionary)
+            return
+          end
 
           case collection
           when Array

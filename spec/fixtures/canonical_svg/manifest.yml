@@ -15,7 +15,7 @@ fixtures:
   ps2svg/new_tests/04_text_fonts.ps:
     status: ok
     golden: ps2svg/new_tests/04_text_fonts.svg.golden
-    sha256: b75fe65a7727a6fe9640cf1e1667be2278bc8ef0845daeb9cf896dcf4b061cc5
+    sha256: e328692ffd10e4118e4a1355ebbb35160e8f8002f0c852921ec9e5ec4e5158a4
   ps2svg/new_tests/05_images.ps:
     status: ok
     golden: ps2svg/new_tests/05_images.svg.golden
