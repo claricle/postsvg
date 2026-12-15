@@ -28,14 +28,14 @@ module Postsvg
           @stack << @stack[-1 - index.to_i]
         end
 
-        def visit_roll(op, _ctx)
-          count = op.count
-          positions = op.positions
-          return if count.abs > @stack.length
+        def visit_roll(_op, _ctx)
+          positions = pop_finite_number.to_i
+          count = pop_finite_number.to_i
+          raise RenderError, "negative roll count" if count.negative?
+          raise StackUnderflowError, "roll exceeds stack depth" if count > @stack.size
+          return if count.zero?
 
-          slice = @stack.pop(count)
-          rotated = positions.negative? ? slice.rotate(positions) : slice.rotate(-positions)
-          rotated.each { |v| @stack << v }
+          @stack.concat(@stack.pop(count).rotate(-positions % count))
         end
 
         def visit_clear(_op, _ctx)

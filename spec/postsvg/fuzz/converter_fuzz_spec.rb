@@ -51,6 +51,42 @@ RSpec.describe ConverterFuzz do
     end
   end
 
+  it "accepts seeded finite numeric operations and computed indices" do
+    described_class.each_numeric_example do |source, label|
+      expect(expect_conversion(source, label)).to all(be_a(String)), "#{label} source=#{source.inspect}"
+    end
+  end
+
+  [
+    "-1 ln", "-1 log",
+    "1e300 1e300 mul round", "1e300 1e300 mul floor",
+    "1e300 1e300 mul ceiling", "1e300 1e300 mul truncate",
+    "1e300 1e300 mul 2 idiv", "1e300 1e300 mul 1 mod",
+    "1 1e300 1e300 mul bitshift",
+    "1e300 1e300 mul neg 1e300 1e300 mul add 2 idiv",
+    "[1 2 3] 1e300 1e300 mul get"
+  ].each do |source|
+    it "rejects invalid runtime operands in #{source}" do
+      expect(expect_conversion(source, "QA")).to all(be_a(Postsvg::RenderError))
+    end
+  end
+
+  it "renders after a roll with a shift larger than a machine integer" do
+    expect(expect_conversion("1 2 3 1 1e30 roll", "QA")).to all(include("</svg>"))
+  end
+
+  it "consumes roll arguments and uses the signed shift modulo the count" do
+    visitor = Postsvg::Visitors::PsVisitor.new(builder: Postsvg::SvgBuilder.new)
+    visitor.visit_program(Postscript::Source.parse("9 1 2 3 3 -4 roll"))
+    expect(visitor.stack).to eq([9, 2, 3, 1])
+  end
+
+  it "uses a computed runtime index for get" do
+    visitor = Postsvg::Visitors::PsVisitor.new(builder: Postsvg::SvgBuilder.new)
+    visitor.visit_program(Postscript::Source.parse("(abc) 0 1 add get"))
+    expect(visitor.stack).to eq([98])
+  end
+
   it "returns SVG or a typed error for fixed conversion examples" do
     ["0 0 moveto 1 1 lineto stroke", "1 0 div", "{"].each do |source|
       expect_conversion(source, "fixed")

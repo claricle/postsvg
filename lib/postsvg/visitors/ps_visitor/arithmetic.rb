@@ -36,16 +36,16 @@ module Postsvg
         end
 
         def visit_idiv(_op, _ctx)
-          divisor = pop_runtime_number.to_i
-          a = pop_runtime_number.to_i
+          divisor = pop_finite_number.to_i
+          a = pop_finite_number.to_i
           raise RenderError, "division by zero" if divisor.zero?
 
           @stack << (a / divisor)
         end
 
         def visit_mod(_op, _ctx)
-          divisor = pop_runtime_number.to_i
-          a = pop_runtime_number.to_i
+          divisor = pop_finite_number.to_i
+          a = pop_finite_number.to_i
           raise RenderError, "modulo by zero" if divisor.zero?
 
           @stack << (a % divisor)
@@ -60,19 +60,19 @@ module Postsvg
         end
 
         def visit_ceiling(_op, _ctx)
-          @stack << pop_runtime_number.to_f.ceil
+          @stack << pop_finite_number.ceil
         end
 
         def visit_floor(_op, _ctx)
-          @stack << pop_runtime_number.to_f.floor
+          @stack << pop_finite_number.floor
         end
 
         def visit_round(_op, _ctx)
-          @stack << pop_runtime_number.to_f.round
+          @stack << pop_finite_number.round
         end
 
         def visit_truncate(_op, _ctx)
-          @stack << pop_runtime_number.to_f.truncate
+          @stack << pop_finite_number.truncate
         end
 
         def visit_sqrt(_op, _ctx)
@@ -97,11 +97,11 @@ module Postsvg
         end
 
         def visit_ln(_op, _ctx)
-          @stack << Math.log(pop_runtime_number.to_f)
+          @stack << Math.log(log_operand)
         end
 
         def visit_log(_op, _ctx)
-          @stack << Math.log10(pop_runtime_number.to_f)
+          @stack << Math.log10(log_operand)
         end
 
         def visit_exp(_op, _ctx)
@@ -111,6 +111,20 @@ module Postsvg
         end
 
         private
+
+        def log_operand
+          value = pop_finite_number
+          raise RenderError, "logarithm requires a positive number" unless value.positive?
+
+          value
+        end
+
+        def pop_finite_number
+          value = pop_runtime_number
+          raise RenderError, "expected a finite real number" unless value.real? && value.finite?
+
+          value
+        end
 
         # Pop a value off the RUNTIME stack and resolve it to a
         # number. Names that resolve via the dict stack are followed.

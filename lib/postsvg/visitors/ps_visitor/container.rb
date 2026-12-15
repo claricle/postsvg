@@ -23,26 +23,32 @@ module Postsvg
           @stack << value
         end
 
-        def visit_get(op, _ctx)
-          operand = op.operand
-          key = op.key
+        def visit_get(_op, _ctx)
+          key = @stack.pop
+          operand = @stack.pop
           value =
             case operand
-            when Hash
+            when Hash, Model::Literals::Dictionary
               operand[normalize_key(key)]
-            when Array
-              operand[key.to_i]
-            when String
-              operand.getbyte(key.to_i)
-            when Model::Literals::Dictionary
-              operand.entries[normalize_key(key)]
-            when Model::Literals::ArrayLiteral
-              operand.elements[key.to_i]
-            when Model::Literals::StringLiteral
-              operand.value.getbyte(key.to_i)
+            when Array, Model::Literals::ArrayLiteral
+              array = operand.is_a?(Array) ? operand : operand.elements
+              array[get_index(key, array.length)]
+            when String, Model::Literals::StringLiteral
+              string = string_value(operand)
+              string.getbyte(get_index(key, string.bytesize))
             end
           @stack << value
         end
+
+        def get_index(key, length)
+          index = key.is_a?(Model::Literals::Number) ? key.value : key
+          unless index.is_a?(Numeric) && index.real? && index.finite? && index >= 0 && index < length
+            raise RenderError, "invalid get index"
+          end
+
+          index.to_i
+        end
+        private :get_index
 
         def visit_put(_op, _ctx)
           # PS put mutates in place. Our value objects are immutable.

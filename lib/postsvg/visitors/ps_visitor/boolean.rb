@@ -93,8 +93,8 @@ module Postsvg
         end
 
         def visit_bitshift(_op, _ctx)
-          shift = pop_runtime_number.to_i
-          v = pop_runtime_number.to_i
+          shift = pop_finite_number.to_i
+          v = pop_finite_number.to_i
           @stack << (shift.negative? ? (v >> -shift) : (v << shift))
         end
         # truthy? and pop_runtime_number are provided by Common /

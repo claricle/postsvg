@@ -37,4 +37,21 @@ module ConverterFuzz
       yield values.join(" "), label
     end
   end
+
+  def self.each_numeric_example
+    rounding = %w[round floor ceiling truncate]
+    each_case do |random, label|
+      value = random.rand(1..100)
+      shift = random.rand(-8..8)
+      index = random.rand(0..2)
+      source = <<~PS
+        #{value} ln pop #{value} log pop
+        #{value} 3 div #{rounding.sample(random: random)} pop
+        #{value} #{shift} bitshift pop
+        1 2 3 3 #{shift} roll pop pop pop
+        [1 2 3] #{index} 0 add get pop
+      PS
+      yield source, label
+    end
+  end
 end
