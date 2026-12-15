@@ -13,6 +13,8 @@ module Postsvg
     # module + include line, not a switch edit.
     class PsVisitor
       MAX_RECURSION = 256
+      MAX_OPERANDS = 65_536
+      MAX_STEPS = 1_000_000
 
       autoload :Stack, "postsvg/visitors/ps_visitor/stack"
       autoload :Arithmetic, "postsvg/visitors/ps_visitor/arithmetic"
@@ -41,6 +43,7 @@ module Postsvg
         @saved_paths = []
         @dict_stack = [{}] # runtime dict stack (mirrors PLRM dict stack)
         @recursion_depth = 0
+        @remaining_steps = MAX_STEPS
       end
 
       # Public entry: dispatch an operator node. Called from
@@ -51,9 +54,26 @@ module Postsvg
 
       # Visit a Program body.
       def visit_program(program)
-        program.body.each do |statement|
-          statement.accept(self, nil)
+        execute_nodes(program.body)
+      rescue Postscript::ExitSignal
+        raise RenderError, "exit outside a loop"
+      end
+
+      def execute_nodes(nodes)
+        nodes.each do |node|
+          consume_step!
+          node.accept(self, nil)
+          check_stack!
         end
+      end
+
+      def check_stack!
+        raise SizeLimitError, "operand stack limit exceeded" if @stack.size > MAX_OPERANDS
+      end
+
+      def consume_step!
+        @remaining_steps -= 1
+        raise SizeLimitError, "execution limit exceeded" if @remaining_steps.negative?
       end
 
       # Literal visits push themselves onto the operand stack.
@@ -94,16 +114,10 @@ module Postsvg
 
       # InvokeProcedure: descend into the body with the current state.
       def visit_invoke_procedure(invocation, _ctx)
-        @recursion_depth += 1
-        if @recursion_depth > MAX_RECURSION
-          raise RecursionLimitError,
-                "procedure #{invocation.name} exceeded recursion limit #{MAX_RECURSION}"
-        end
-
-        invocation.procedure.body.each { |node| node.accept(self, nil) }
-      ensure
-        @recursion_depth -= 1
+        descend_into_procedure(invocation.procedure)
       end
+
+      private :execute_nodes, :consume_step!, :check_stack!
 
       # Helper for popping numbers off the operand stack.
       def pop_number

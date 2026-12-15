@@ -75,27 +75,31 @@ module Postsvg
           @builder.comment("putinterval: in-place mutation not supported")
         end
 
-        def visit_forall(op, _ctx)
-          return unless op.body.is_a?(Model::Literals::Procedure)
+        def visit_forall(_op, _ctx)
+          body = @stack.pop
+          collection = @stack.pop
+          return unless body.is_a?(Model::Literals::Procedure)
 
-          case op.collection
+          case collection
           when Array
-            op.collection.each do |item|
+            collection.each do |item|
               @stack << item
-              op.body.body.each { |node| node.accept(self, nil) }
+              descend_into_procedure(body)
             end
-          when Hash
-            op.collection.each do |key, value|
+          when Hash, Model::Literals::Dictionary
+            collection.each do |key, value|
               @stack << value
               @stack << key
-              op.body.body.each { |node| node.accept(self, nil) }
+              descend_into_procedure(body)
             end
           when String
-            op.collection.each_byte do |byte|
+            collection.each_byte do |byte|
               @stack << byte
-              op.body.body.each { |node| node.accept(self, nil) }
+              descend_into_procedure(body)
             end
           end
+        rescue Postscript::ExitSignal
+          nil
         end
 
         def visit_astore(op, _ctx)
