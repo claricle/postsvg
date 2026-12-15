@@ -14,6 +14,7 @@ module Postsvg
     class PsVisitor
       MAX_RECURSION = 256
       MAX_OPERANDS = 65_536
+      MAX_INTEGER_BITS = 4096
       MAX_STEPS = 1_000_000
 
       autoload :Stack, "postsvg/visitors/ps_visitor/stack"

@@ -146,6 +146,17 @@ RSpec.describe ConverterFuzz do
     end
   end
 
+  it "bounds repeated integer squaring at the first oversized product" do
+    expect(expect_conversion("2 12 { dup mul } repeat", "integer squaring"))
+      .to all(be_a(Postsvg::SizeLimitError))
+  end
+
+  it "allows a 4096-bit integer product" do
+    visitor = Postsvg::Visitors::PsVisitor.new(builder: Postsvg::SvgBuilder.new)
+    visitor.visit_program(Postscript::Source.parse("1 4094 bitshift 2 mul -4095 bitshift"))
+    expect(visitor.stack).to eq([1])
+  end
+
   it "allows a 4096-bit result and shifts it back down" do
     visitor = Postsvg::Visitors::PsVisitor.new(builder: Postsvg::SvgBuilder.new)
     visitor.visit_program(Postscript::Source.parse("1 4095 bitshift -4095 bitshift"))

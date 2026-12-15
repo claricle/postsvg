@@ -6,7 +6,7 @@ module Postsvg
       # Boolean / comparison operator handlers. Pop from RUNTIME stack
       # so chained comparisons behave correctly.
       module Boolean
-        MAX_BITSHIFT_BITS = 4096
+        MAX_BITSHIFT_BITS = MAX_INTEGER_BITS
 
         def visit_true(_op, _ctx)
           @stack << true

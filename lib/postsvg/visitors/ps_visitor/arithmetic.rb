@@ -9,6 +9,8 @@ module Postsvg
       # shape only; at runtime they may be +Computed+ sentinels
       # (from chained ops) and must be ignored.
       module Arithmetic
+        MAX_PRODUCT = (1 << MAX_INTEGER_BITS) - 1
+
         def visit_add(_op, _ctx)
           b = pop_runtime_number
           a = pop_runtime_number
@@ -24,6 +26,10 @@ module Postsvg
         def visit_mul(_op, _ctx)
           b = pop_runtime_number
           a = pop_runtime_number
+          if a.is_a?(Integer) && b.is_a?(Integer) && oversized_product?(a, b)
+            raise SizeLimitError, "mul exceeds #{MAX_INTEGER_BITS} bits"
+          end
+
           @stack << (a * b)
         end
 
@@ -111,6 +117,14 @@ module Postsvg
         end
 
         private
+
+        def oversized_product?(a, b)
+          return false if a.zero? || b.zero?
+          return false if a.abs.bit_length + b.abs.bit_length <= MAX_INTEGER_BITS
+
+          # Check the exact boundary without allocating the product.
+          a.abs > MAX_PRODUCT / b.abs
+        end
 
         def log_operand
           value = pop_finite_number
