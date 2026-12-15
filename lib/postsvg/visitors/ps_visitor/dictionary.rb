@@ -43,6 +43,7 @@ module Postsvg
 
         def runtime_definition?(op)
           op.key.is_a?(Model::Computed) || @stack.last.is_a?(Font::FontRef) ||
+            (op.value.is_a?(Model::Computed) && @stack[-2].equal?(op.key)) ||
             (encoding_assignment?(@stack[-2]) && Encodings::TABLES.key?(@stack.last))
         end
         private :runtime_definition?

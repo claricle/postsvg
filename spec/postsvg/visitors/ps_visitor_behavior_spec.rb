@@ -146,6 +146,16 @@ RSpec.describe "PsVisitor dictionary behavior" do
     expect(v.stack.last.value).to eq(42)
   end
 
+  it "def stores a computed runtime value and consumes only its operands" do
+    visitor = evaluate("99 /n 1 2 add def currentdict")
+    expect(visitor.stack).to eq([99, { "n" => 3 }])
+  end
+
+  it "renders every repeat iteration for a count defined by arithmetic" do
+    svg = Postsvg.to_svg("/n 1 2 add def 0 0 moveto n { 5 5 rlineto } repeat stroke")
+    expect(svg).to include('d="M 0 0 l 5 5 l 5 5 l 5 5"')
+  end
+
   it "reports Level 2 through the standard feature guard" do
     visitor = evaluate("/languagelevel where { pop languagelevel } { 1 } ifelse")
     expect(visitor.stack).to eq([2])
