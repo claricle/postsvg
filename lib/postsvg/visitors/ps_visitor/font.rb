@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "postsvg/encodings"
+
 module Postsvg
   module Visitors
     class PsVisitor
@@ -13,21 +15,21 @@ module Postsvg
       module Font
         # Tracks the current font for later +show+. The visitor
         # pushes FontRef value objects onto the stack.
-        FontRef = Struct.new(:name, :size, keyword_init: true) do
-          def initialize(name:, size:)
+        FontRef = Struct.new(:name, :size, :encoding, keyword_init: true) do
+          def initialize(name:, size:, encoding: "StandardEncoding")
             super
             freeze
+          end
+
+          def dictionary
+            { "FontName" => name, "Encoding" => encoding }
           end
         end
 
         def visit_findfont(op, _ctx)
-          name =
-            case op.name
-            when Model::Literals::Name then op.name.value
-            when Model::Literals::StringLiteral then op.name.value
-            else op.name.to_s
-            end
-          @stack << FontRef.new(name: name, size: nil)
+          operand = @stack.pop || op.name
+          name = string_value(operand) || normalize_key(operand)
+          @stack << (@defined_fonts&.[](name) || FontRef.new(name: name, size: nil))
         end
 
         def visit_scalefont(op, _ctx)
@@ -40,7 +42,7 @@ module Postsvg
                    FontRef.new(name: "Helvetica",
                                size: nil)
                  end
-          @stack << FontRef.new(name: base.name, size: size.to_f)
+          @stack << FontRef.new(name: base.name, size: size.to_f, encoding: base.encoding)
         end
 
         def visit_setfont(_op, _ctx)
@@ -52,14 +54,14 @@ module Postsvg
                               size: 12.0)
                 end
           @graphics.update(font_name: ref.name || "Helvetica",
-                           font_size: ref.size || 12.0)
+                           font_size: ref.size || 12.0, font_encoding: ref.encoding)
         end
 
         def visit_show(_op, _ctx)
           position = @path.empty? ? @graphics.current.last_text_position : path_position
           raise RenderError, "show: nocurrentpoint" unless position
 
-          text = text_value(@stack.pop)
+          text = decode_show(text_value(@stack.pop))
           return show_text(text, position) unless options.text == :path
 
           glyphs, reason = outline_run(text)
@@ -93,6 +95,58 @@ module Postsvg
         end
 
         private
+
+        # Recognize only the dictionary copy idiom. Other forall bodies
+        # must not silently install a font in the current dictionary.
+        def font_copy_procedure?(procedure)
+          return false unless procedure.is_a?(Model::Literals::Procedure)
+
+          font_copy_tokens(procedure) == [1, "index", "FID", "ne", ["def"], %w[pop pop], "ifelse"]
+        end
+
+        def font_copy_tokens(procedure)
+          procedure.body.map do |node|
+            case node
+            when Model::Literals::Procedure then font_copy_tokens(node)
+            when Model::Literals::Name, Model::Literals::Number then node.value
+            when Model::Operator then node.keyword
+            end
+          end
+        end
+
+        def handle_font_keyword(keyword)
+          if keyword == "definefont"
+            register_font
+          elsif Encodings::TABLES.key?(keyword) && encoding_assignment?
+            @stack << keyword
+          elsif (font = lookup_dict(keyword)).is_a?(FontRef)
+            @stack << font
+          end
+        end
+
+        def encoding_assignment?(key = @stack.last)
+          key.is_a?(Model::Literals::Name) && key.value == "Encoding" && @dict_stack.last.key?("FontName")
+        end
+
+        def register_font
+          name, dict = @stack.last(2)
+          return unless name.is_a?(Model::Literals::Name) && dict.is_a?(Hash)
+          return unless dict["FontName"] && Encodings::TABLES.key?(dict["Encoding"])
+
+          @stack.pop(2)
+          font = FontRef.new(name: dict["FontName"], size: nil, encoding: dict["Encoding"])
+          @defined_fonts ||= {}
+          @defined_fonts[name.value] = font
+          @stack << font
+        end
+
+        def decode_show(bytes)
+          encoding = @graphics.current.font_encoding
+          Encodings.decode(bytes, encoding) do |byte|
+            @ledger.record(direction: :ps_to_svg, feature: "show", kind: :approximated,
+                           detail: format("%s has no mapping for 0x%02X, using U+FFFD", encoding, byte))
+          end
+        end
 
         def text_value(text)
           string_value(text) || text.to_s
