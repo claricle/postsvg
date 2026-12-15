@@ -6,14 +6,30 @@ RSpec.describe "Provider text to path" do # rubocop:disable RSpec/DescribeClass
   let(:bytes) { File.binread(fixture_path("fonts/postsvg-test.ttf")) }
   let(:provider) { { "PostsvgTest" => bytes }.method(:fetch) }
 
-  def render(body, font_provider: provider, **options)
-    source = <<~PS
+  def source(body)
+    <<~PS
       %!PS-Adobe-3.0
       %%BoundingBox: 0 0 100 100
       /PostsvgTest findfont 20 scalefont setfont
       10 15 moveto #{body}
     PS
-    Postsvg.to_svg_with_ledger(source, text: :path, font_provider: font_provider, **options)
+  end
+
+  def render(body, font_provider: provider, **options)
+    Postsvg.to_svg_with_ledger(source(body), text: :path, font_provider: font_provider, **options)
+  end
+
+  it "accepts successful outlines in strict mode and counts only unresolved glyphs" do
+    options = { text: :path, font_provider: provider, strict: true }
+    body = "(A) show (A) false charpath fill"
+    svg = Postsvg.to_svg(source(body), **options)
+    expect(svg.scan(/<path\b/).size).to eq(2)
+
+    mixed = source("#{body} 10 40 moveto (B) show (B) false charpath fill")
+    expect { Postsvg.to_svg(mixed, **options) }.to raise_error(Postsvg::LossError) do |error|
+      expect(error.ledger.entries.map { |entry| [entry.feature, entry.kind] })
+        .to eq([["show", :approximated], ["charpath", :dropped]])
+    end
   end
 
   ["show", "false charpath fill"].each do |operator|
