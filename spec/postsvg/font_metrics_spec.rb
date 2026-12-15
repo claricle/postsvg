@@ -23,6 +23,14 @@ RSpec.describe Postsvg::FontMetrics do
     renderer
   end
 
+  def replace_font_uint16(bytes, table, offset, value)
+    count = bytes.unpack1("@4n")
+    entry = count.times.find { |index| bytes.byteslice(12 + (16 * index), 4) == table }
+    start = bytes.unpack1("@#{20 + (16 * entry)}N")
+    bytes[start + offset, 2] = [value].pack("n")
+    bytes
+  end
+
   { "ttf" => 45, "otf" => 48 }.each do |extension, width|
     it "returns the exact #{extension} advance on two independent renders" do
       runs = Array.new(2) do
@@ -90,5 +98,25 @@ RSpec.describe Postsvg::FontMetrics do
     renderer = render(source("(Hello!) stringwidth"), font_provider: provider("ttf"))
     expect(renderer.visitor.stack.last(2)).to eq([0, 0])
     expect(renderer.ledger.entries).to contain_exactly(have_attributes(feature: "stringwidth", kind: :approximated))
+  end
+
+  %w[ttf otf].each do |extension|
+    {
+      "truncated tables" => ->(bytes) { bytes.byteslice(0, 400) },
+      "zero horizontal metrics" => ->(bytes) { replace_font_uint16(bytes, "hhea", 34, 0) },
+      "too many horizontal metrics" => ->(bytes) { replace_font_uint16(bytes, "hhea", 34, 7) },
+      "an out-of-range glyph ID" => ->(bytes) { replace_font_uint16(bytes, "maxp", 4, 2) },
+    }.each do |damage, corrupt|
+      it "reports unavailable metrics for #{extension} bytes with #{damage}" do
+        bytes = instance_exec(File.binread(fixture_path("fonts/postsvg-metrics.#{extension}")), &corrupt)
+        renderer = render(source("7 (Hello) stringwidth"), font_provider: ->(_) { bytes })
+
+        expect(renderer.visitor.stack.last(3)).to eq([7, 0, 0])
+        expect(renderer.ledger.entries).to contain_exactly(
+          have_attributes(feature: "stringwidth", kind: :approximated,
+                          detail: "font metrics unavailable; using zero advance"),
+        )
+      end
+    end
   end
 end
