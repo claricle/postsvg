@@ -14,18 +14,18 @@ module Postsvg
 
         def visit_translate(op, _ctx)
           new_ctm = @graphics.current.ctm.translate(op.tx.to_f, op.ty.to_f)
-          @graphics.update(ctm: new_ctm)
+          update_ctm(new_ctm)
         end
 
         def visit_scale(op, _ctx)
           consume_numeric_operands(op.sx, op.sy)
           new_ctm = @graphics.current.ctm.scale(op.sx.to_f, op.sy.to_f)
-          @graphics.update(ctm: new_ctm)
+          update_ctm(new_ctm)
         end
 
         def visit_rotate(op, _ctx)
           new_ctm = @graphics.current.ctm.rotate(op.angle.to_f)
-          @graphics.update(ctm: new_ctm)
+          update_ctm(new_ctm)
         end
 
         def visit_concat(op, _ctx)
@@ -33,7 +33,7 @@ module Postsvg
           return unless matrix
 
           new_ctm = @graphics.current.ctm.multiply(matrix)
-          @graphics.update(ctm: new_ctm)
+          update_ctm(new_ctm)
         end
 
         def visit_matrix(_op, _ctx)
@@ -50,7 +50,7 @@ module Postsvg
           matrix = matrix_from_operand(matrix_operand(op))
           return unless matrix
 
-          @graphics.update(ctm: matrix)
+          update_ctm(matrix)
         end
 
         def visit_transform(_op, _ctx)
@@ -92,6 +92,13 @@ module Postsvg
         end
 
         private
+
+        def update_ctm(matrix)
+          mapping = @path.reframe(@graphics.current.ctm, matrix)
+          position = @graphics.current.last_text_position
+          position = mapping.apply_point(position[:x], position[:y]) if position
+          @graphics.update(ctm: matrix, last_text_position: position)
+        end
 
         # Parsed literal operands remain on the visitor stack. Consume only
         # an exact numeric suffix, leaving directly constructed operators alone.

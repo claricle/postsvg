@@ -190,6 +190,42 @@ module Postsvg
           @current_y = y
         end
 
+        # Keep constructed segments in their original frame, while expressing
+        # the pen in the new user space for subsequent relative moves and text.
+        def reframe(previous_matrix, matrix)
+          mapping = coordinate_mapping(previous_matrix, matrix)
+          @current_x, @current_y = mapping.apply_point(@current_x, @current_y).values_at(:x, :y)
+          @commands.map! do |command|
+            next command if command.is_a?(Proc)
+
+            lambda do |paint_matrix|
+              mapped_command(command, coordinate_mapping(previous_matrix, paint_matrix))
+            end
+          end
+          @matrix = matrix unless empty?
+          mapping
+        end
+
+        def coordinate_mapping(from, to)
+          # Matrix#invert divides its coefficients; use floats even for a
+          # literal integer matrix, so a scale of 2 has an inverse of 0.5.
+          to.multiply(Matrix.new(a: 1.0, d: 1.0)).invert.multiply(from)
+        end
+
+        # Straight and cubic commands contain only coordinate pairs. Arcs
+        # already carry deferred geometry and bypass this mapping in reframe.
+        def mapped_command(command, mapping)
+          return command if mapping.identity? || command == "Z"
+
+          opcode, *coordinates = command.split
+          offset_x, offset_y = opcode == opcode.downcase ? [mapping.e, mapping.f] : [0, 0]
+          points = coordinates.map(&:to_f).each_slice(2).flat_map do |x, y|
+            point = mapping.apply_point(x, y)
+            [point[:x] - offset_x, point[:y] - offset_y]
+          end
+          "#{opcode} #{points.map { |value| fmt(value) }.join(' ')}"
+        end
+
         def close
           @commands << "Z"
           @current_x, @current_y = @subpath_start if @subpath_start
