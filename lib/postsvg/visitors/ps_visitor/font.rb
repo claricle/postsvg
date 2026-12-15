@@ -42,6 +42,7 @@ module Postsvg
           size = @stack.last.is_a?(FontRef) ? op.size : pop_runtime_number
           raise RenderError, "non-finite font size" unless size.finite?
 
+          size = size.to_i unless options.font_provider
           font = @stack.pop
           base = if font.is_a?(FontRef)
                    font
@@ -49,7 +50,7 @@ module Postsvg
                    FontRef.new(name: "Helvetica",
                                size: nil)
                  end
-          @stack << FontRef.new(name: base.name, size: size.to_i.to_f, encoding: base.encoding)
+          @stack << FontRef.new(name: base.name, size: size.to_f, encoding: base.encoding)
         end
 
         def visit_setfont(_op, _ctx)
@@ -87,7 +88,13 @@ module Postsvg
         end
 
         def visit_stringwidth(_op, _ctx)
-          return path_stringwidth if options.text == :path
+          bytes = text_value(@stack.pop)
+          if options.font_provider
+            @font_metrics ||= FontMetrics.new(options.font_provider)
+            advance = @font_metrics.advance(bytes, @graphics.current)
+            return @stack.push(advance, 0) if advance
+          end
+          return path_stringwidth(bytes) if options.text == :path
 
           @ledger.record(direction: :ps_to_svg, feature: "stringwidth",
                          kind: :approximated,
@@ -195,8 +202,8 @@ module Postsvg
           )
         end
 
-        def path_stringwidth
-          glyphs, reason = outline_run(text_value(@stack.pop), outlines: false)
+        def path_stringwidth(bytes)
+          glyphs, reason = outline_run(bytes, outlines: false)
           if glyphs
             @stack.push(glyphs.sum(&:last), 0)
           else

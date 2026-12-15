@@ -68,6 +68,32 @@ module Postsvg
           @stack << dict.key?(key)
         end
 
+        # These operators currently arrive as UnknownOperator nodes from
+        # postscript; their operands are resolved on the runtime stack.
+        def visit_where(_op, _ctx)
+          key = normalize_key(pop_value)
+          dictionary = @dict_stack.reverse.find { |dict| dict.key?(key) }
+          dictionary ||= system_dictionary if system_dictionary.key?(key)
+          @stack << dictionary if dictionary
+          @stack << !dictionary.nil?
+        end
+
+        def visit_languagelevel(_op, _ctx)
+          @stack << 2
+        end
+
+        def system_dictionary
+          @system_dictionary ||= begin
+            Model::Operators.load_all!
+            keywords = Model::Operators.keywords.select do |keyword|
+              respond_to?("visit_#{keyword}")
+            end
+            (keywords + %w[where languagelevel]).to_h do |keyword|
+              [keyword, Model::UnknownOperator.new(keyword: keyword)]
+            end
+          end
+        end
+
         def visit_currentdict(_op, _ctx)
           @stack << @dict_stack.last
         end

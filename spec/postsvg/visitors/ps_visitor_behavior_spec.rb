@@ -146,6 +146,34 @@ RSpec.describe "PsVisitor dictionary behavior" do
     expect(v.stack.last.value).to eq(42)
   end
 
+  it "reports Level 2 through the standard feature guard" do
+    visitor = evaluate("/languagelevel where { pop languagelevel } { 1 } ifelse")
+    expect(visitor.stack).to eq([2])
+    expect(visitor.ledger).to be_empty
+  end
+
+  it "returns only false for an absent name" do
+    expect(evaluate("/missing where").stack).to eq([false])
+  end
+
+  it "finds a supported system operator" do
+    visitor = evaluate("/moveto where")
+    expect(visitor.stack.last).to be(true)
+    expect(visitor.stack[-2]).to have_key("moveto")
+  end
+
+  it "returns the innermost dictionary containing the name" do
+    visitor = evaluate("/x 1 def 1 dict begin /x 2 def /x where")
+    expect(visitor.stack.last).to be(true)
+    expect(visitor.stack[-2]["x"].value).to eq(2)
+  end
+
+  it "finds an outer dictionary and restores lookup after end" do
+    visitor = evaluate("/x 1 def 1 dict begin /y 2 def /x where pop end /y where")
+    expect(visitor.stack.last).to be(false)
+    expect(visitor.stack[-2]["x"].value).to eq(1)
+  end
+
   it "currentdict returns the active dict" do
     v = evaluate("/x 5 def currentdict")
     expect(v.stack.last).to be_a(Hash)
@@ -164,6 +192,28 @@ RSpec.describe "PsVisitor container behavior" do
     visitor = Postsvg::Visitors::PsVisitor.new(builder: Postsvg::SvgBuilder.new)
     visitor.visit_program(program)
     visitor
+  end
+
+  it "fills a runtime array in stack order" do
+    expect(evaluate("99 10 20 2 array astore").stack).to eq([99, [10, 20]])
+  end
+
+  it "allocates a large runtime array initialized with nulls" do
+    expect(evaluate("100000 array").stack.last).to eq(Array.new(100_000))
+  end
+
+  it "renders paths after allocating a large runtime array" do
+    svg = Postsvg.to_svg("100000 array pop 0 0 moveto 1 1 lineto stroke")
+    expect(svg).to include('d="M 0 0 L 1 1"')
+  end
+
+  it "rejects negative array sizes" do
+    expect { evaluate("-1 array") }.to raise_error(Postscript::RenderError, "array: invalid size")
+  end
+
+  it "concatenates a runtime matrix inside a bound procedure" do
+    visitor = evaluate("/cm { 6 array astore concat } bind def 1 0 0 1 10 20 cm")
+    expect(visitor.graphics.current.ctm.apply_point(0, 0)).to eq(x: 10, y: 20)
   end
 
   it "length works on strings and arrays" do

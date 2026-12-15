@@ -29,7 +29,12 @@ module Postsvg
         end
 
         def visit_concat(op, _ctx)
-          matrix = matrix_from_operand(matrix_operand(op))
+          operand = if op.matrix.is_a?(Model::Computed) && @stack.last.is_a?(Container::RuntimeArray)
+                      @stack.pop
+                    else
+                      matrix_operand(op)
+                    end
+          matrix = matrix_from_operand(operand)
           return unless matrix
 
           new_ctm = @graphics.current.ctm.multiply(matrix)

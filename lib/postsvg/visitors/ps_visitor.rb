@@ -108,7 +108,10 @@ module Postsvg
       end
 
       # Default: unhandled operator becomes a comment.
-      def visit_unknown(operator, _ctx)
+      def visit_unknown(operator, ctx)
+        return visit_where(operator, ctx) if operator.keyword == "where"
+        return visit_languagelevel(operator, ctx) if operator.keyword == "languagelevel"
+        return visit_new_array if operator.keyword == "array"
         return if handle_font_keyword(operator.keyword)
 
         @ledger.record(direction: :ps_to_svg, feature: operator.keyword,

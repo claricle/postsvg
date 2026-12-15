@@ -167,6 +167,15 @@ RSpec.describe ConverterFuzz do
     expect(svg.scan("L 1 2").size).to eq(32_768)
   end
 
+  { "moveto" => [1, 2], "lineto" => [1, 2], "curveto" => [1, 2, 3, 4, 5, 6] }.each do |operator, coordinates|
+    it "consumes #{operator} coordinates once, preserving matching values below them" do
+      operands = coordinates.join(" ")
+      visitor = Postsvg::Visitors::PsVisitor.new(builder: Postsvg::SvgBuilder.new)
+      visitor.visit_program(Postscript::Source.parse("0 0 moveto #{operands} #{operands} #{operator}"))
+      expect(visitor.stack).to eq(coordinates)
+    end
+  end
+
   it "does not charge straight-line drawing to the procedure budget" do
     stub_const("Postsvg::Visitors::PsVisitor::MAX_STEPS", 3)
     expect(Postsvg.to_svg("0 0 moveto 1 2 lineto stroke")).to include("M 0 0 L 1 2")
