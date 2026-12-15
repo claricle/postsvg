@@ -27,6 +27,10 @@ module Postsvg
         end
 
         def visit_def(op, _ctx)
+          # Plain findfont leaves its literal between the alias and the font.
+          # Remove it only when the parsed def key identifies that stack shape.
+          @stack.delete_at(-2) if @stack.last.is_a?(Font::FontRef) && @stack[-3].equal?(op.key)
+
           if @stack.last.is_a?(Font::FontRef) || (encoding_assignment?(@stack[-2]) && Encodings::TABLES.key?(@stack.last))
             key, value = @stack.pop(2)
             @dict_stack.last[normalize_key(key)] = value

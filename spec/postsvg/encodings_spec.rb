@@ -49,6 +49,15 @@ module Postsvg
       expect(ledger).to be_empty
     end
 
+    it "keeps the family and size of a plain font bound with def" do
+      svg, ledger = render(<<~PS)
+        /F1 /Times-Roman findfont 24 scalefont def F1 setfont
+        0 0 moveto (Hello) show
+      PS
+      expect(svg).to include('font-family="Times-Roman"', 'font-size="24"')
+      expect(ledger).to be_empty
+    end
+
     it "uses WinAnsi through a font bound with def" do
       svg, ledger = render(<<~PS)
         #{reencode('WinAnsiEncoding')}
