@@ -19,6 +19,15 @@ RSpec.describe "Provider text to path" do # rubocop:disable RSpec/DescribeClass
     Postsvg.to_svg_with_ledger(source(body), text: :path, font_provider: font_provider, **options)
   end
 
+  it "draws charpath outlines with a provider while show defaults to text" do
+    svg, ledger = Postsvg.to_svg_with_ledger(
+      source("(A) false charpath fill 10 40 moveto (A) show"), font_provider: provider
+    )
+
+    expect(svg).to include("<path", "M 10 15 C 14 28.3333 18 28.3333 22 15 Z", "<text")
+    expect(ledger).to be_empty
+  end
+
   it "accepts successful outlines in strict mode and counts only unresolved glyphs" do
     options = { text: :path, font_provider: provider, strict: true }
     body = "(A) show (A) false charpath fill"

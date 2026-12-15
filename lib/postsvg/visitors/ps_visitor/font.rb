@@ -100,7 +100,7 @@ module Postsvg
         end
 
         def visit_charpath(_op, _ctx)
-          return append_charpath if options.text == :path
+          return append_charpath if options.font_provider || options.text == :path
 
           drop_charpath("requires font metrics")
         end
