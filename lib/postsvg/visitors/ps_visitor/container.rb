@@ -7,6 +7,8 @@ module Postsvg
       # dictionary). The visitor dispatches by +is_a?+ on the
       # operand at runtime.
       module Container
+        class RuntimeArray < Array; end
+
         def visit_length(op, _ctx)
           return @stack << @stack.pop.dictionary.size if @stack.last.is_a?(Font::FontRef)
 
@@ -109,12 +111,24 @@ module Postsvg
           end
         end
 
+        def visit_new_array
+          size = pop_number.to_i
+          raise RenderError, "array: invalid size" if size.negative?
+
+          @stack << RuntimeArray.new(size)
+        end
+
         def visit_astore(op, _ctx)
-          # astore pops N items and builds an array. The parser
-          # already gave us the array via from_operands; just push
-          # it back. The original semantics (`arr astore` arr is on
-          # bottom, n items on top) are preserved.
-          @stack << (op.array.is_a?(Array) ? op.array : [])
+          array = @stack.last
+          if array.is_a?(Array)
+            raise StackUnderflowError, "astore: not enough values" if @stack.size <= array.size
+
+            @stack.pop
+            values = @stack.pop(array.size)
+            @stack << (array.frozen? ? values : array.replace(values))
+          else
+            @stack << (op.array.is_a?(Array) ? op.array : [])
+          end
         end
 
         def visit_search(op, _ctx)
