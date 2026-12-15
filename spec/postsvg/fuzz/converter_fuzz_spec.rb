@@ -8,28 +8,63 @@ RSpec.describe ConverterFuzz do
     Timeout.timeout(15) { example.run }
   end
 
+  def expect_conversion(source, label)
+    %i[to_svg to_svg_with_ledger].map do |entry|
+      result = begin
+        Postsvg.public_send(entry, source)
+      rescue Postsvg::Error => e
+        next e
+      end
+      if entry == :to_svg_with_ledger
+        expect(result).to be_an(Array)
+        expect(result.last).to be_a(Postsvg::Ledger)
+        result = result.first
+      end
+      expect(result).to be_a(String).and include("<svg", "</svg>")
+      result
+    ensure
+      warn "#{entry} #{label} source=#{source.inspect}" if $!
+    end
+  end
+
+  it "reports the reproducer and propagates untyped failures" do
+    allow(Postsvg).to receive(:to_svg_with_ledger).and_raise(TypeError, "unexpected")
+    expect do
+      expect_conversion("1 2 add", "seed=42 iteration=3")
+    end.to raise_error(TypeError, "unexpected")
+      .and output(/seed=42 iteration=3 source="1 2 add"/).to_stderr
+  end
+
   it "renders seeded drawings consistently with and without a ledger" do
     described_class.each_program do |source, copies, label|
-      svg = Postsvg.to_svg(source)
-      recorded, ledger = Postsvg.to_svg_with_ledger(source)
-      expect(svg).to include("<svg", "</svg>", "<path"), label
-      expect(svg.scan(" l ").size).to eq(copies), label
-      expect(recorded).to eq(svg), label
-      expect(ledger).to be_a(Postsvg::Ledger), label
+      svg, recorded = expect_conversion(source, label)
+      context = "#{label} source=#{source.inspect}"
+      expect(svg).to include("<path"), context
+      expect(svg.scan(" l ").size).to eq(copies), context
+      expect(recorded).to eq(svg), context
+    end
+  end
+
+  it "returns SVG or a typed error for seeded arithmetic programs" do
+    described_class.each_calculation do |source, label|
+      expect_conversion(source, label)
     end
   end
 
   it "returns SVG or a typed error for fixed conversion examples" do
-    entries = %i[to_svg to_svg_with_ledger]
     ["0 0 moveto 1 1 lineto stroke", "1 0 div", "{"].each do |source|
-      entries.each do |entry|
-        result = Postsvg.public_send(entry, source)
-        svg = entry == :to_svg ? result : result.first
-        expect(svg).to be_a(String).and include("<svg", "</svg>")
-      rescue Postsvg::Error
-        next
-      end
+      expect_conversion(source, "fixed")
     end
+  end
+
+  it "enforces the production execution budget across nested repeats" do
+    expect { Postsvg.to_svg("10000 { 10000 { } repeat } repeat") }
+      .to raise_error(Postsvg::SizeLimitError, "execution limit exceeded")
+  end
+
+  it "enforces the production operand limit before the execution budget" do
+    expect { Postsvg.to_svg("256 { 256 { 1 } repeat } repeat 1") }
+      .to raise_error(Postsvg::SizeLimitError, "operand stack limit exceeded")
   end
 
   it "allows an early exit before the repeat limit" do
