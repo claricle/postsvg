@@ -97,10 +97,18 @@ module Postsvg
           @stack << false
         end
 
-        def descend_into_procedure(procedure)
+        def descend_into_procedure(procedure, name: nil)
+          @recursion_depth += 1
           return unless procedure.is_a?(Model::Literals::Procedure)
 
+          if @recursion_depth > MAX_RECURSION
+            label = name ? "procedure #{name}" : "procedure"
+            raise RecursionLimitError, "#{label} exceeded recursion limit #{MAX_RECURSION}"
+          end
+
           procedure.body.each { |node| node.accept(self, nil) }
+        ensure
+          @recursion_depth -= 1
         end
         # truthy? and pop_runtime_number are provided by Common /
         # Arithmetic respectively.
