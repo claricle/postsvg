@@ -87,6 +87,8 @@ module Postsvg
 
       # Default: unhandled operator becomes a comment.
       def visit_unknown(operator, _ctx)
+        return if handle_font_keyword(operator.keyword)
+
         @ledger.record(direction: :ps_to_svg, feature: operator.keyword,
                        kind: :dropped, detail: "unhandled operator")
         @builder.comment("unhandled operator: #{operator.keyword}")
