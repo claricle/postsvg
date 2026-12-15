@@ -49,7 +49,7 @@ module Postsvg
 
         total = text.each_codepoint.sum { |code| advance_for(code) || (return nil) }
         total * size.to_f / @units
-      rescue Fontisan::Error, ArgumentError
+      rescue Fontisan::Error, IOError, ArgumentError
         # Fontisan validates lazy-loaded metric tables while measuring glyphs.
         nil
       end

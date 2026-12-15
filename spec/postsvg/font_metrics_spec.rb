@@ -103,6 +103,8 @@ RSpec.describe Postsvg::FontMetrics do
   %w[ttf otf].each do |extension|
     {
       "truncated tables" => ->(bytes) { bytes.byteslice(0, 400) },
+      "a table cut at 465 bytes" => ->(bytes) { bytes.byteslice(0, 465) },
+      "a table cut at 468 bytes" => ->(bytes) { bytes.byteslice(0, 468) },
       "zero horizontal metrics" => ->(bytes) { replace_font_uint16(bytes, "hhea", 34, 0) },
       "too many horizontal metrics" => ->(bytes) { replace_font_uint16(bytes, "hhea", 34, 7) },
       "an out-of-range glyph ID" => ->(bytes) { replace_font_uint16(bytes, "maxp", 4, 2) },
