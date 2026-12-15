@@ -6,6 +6,8 @@ module Postsvg
       # Boolean / comparison operator handlers. Pop from RUNTIME stack
       # so chained comparisons behave correctly.
       module Boolean
+        MAX_BITSHIFT_BITS = 4096
+
         def visit_true(_op, _ctx)
           @stack << true
         end
@@ -95,6 +97,11 @@ module Postsvg
         def visit_bitshift(_op, _ctx)
           shift = pop_finite_number.to_i
           v = pop_finite_number.to_i
+          # Bound cumulative growth before Ruby allocates the shifted integer.
+          if shift.positive? && v.bit_length + shift > MAX_BITSHIFT_BITS
+            raise SizeLimitError, "bitshift exceeds #{MAX_BITSHIFT_BITS} bits"
+          end
+
           @stack << (shift.negative? ? (v >> -shift) : (v << shift))
         end
         # truthy? and pop_runtime_number are provided by Common /

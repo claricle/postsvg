@@ -64,19 +64,20 @@ module Postsvg
       return options_viewbox if options_viewbox
 
       bbox = program.header.hires_bounding_box || program.header.bounding_box
-      if bbox
-        llx, lly, urx, ury = bbox
-        width = urx - llx
-        height = ury - lly
-        viewbox = "#{FormatNumber.call(llx)} #{FormatNumber.call(lly)} " \
-                  "#{FormatNumber.call(width)} #{FormatNumber.call(height)}"
-        [viewbox, width, height]
-      else
-        width, height = options.page_size
-        record_default_page_size if options.page_size == Options::DEFAULT_PAGE_SIZE
-        ["0 0 #{FormatNumber.call(width)} #{FormatNumber.call(height)}", width,
-         height]
-      end
+      return bounding_box_viewbox(*bbox) if bbox
+
+      width, height = options.page_size
+      record_default_page_size if options.page_size == Options::DEFAULT_PAGE_SIZE
+      ["0 0 #{FormatNumber.call(width)} #{FormatNumber.call(height)}", width, height]
+    end
+
+    def bounding_box_viewbox(llx, lly, urx, ury)
+      width = urx - llx
+      height = ury - lly
+      values = [llx, lly, width, height]
+      raise RenderError, "non-finite bounding box" unless values.all?(&:finite?)
+
+      [values.map { |value| FormatNumber.call(value) }.join(" "), width, height]
     end
 
     # The canvas is invented when the program states no bounding box and

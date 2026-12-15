@@ -107,6 +107,8 @@ RSpec.describe ConverterFuzz do
   end
 
   {
+    "1 4096 bitshift" => Postsvg::SizeLimitError,
+    "1 4095 bitshift 1 bitshift" => Postsvg::SizeLimitError,
     "-1 string" => Postsvg::RenderError,
     "1e300 string" => Postsvg::SizeLimitError,
     "1 1e300 index" => Postsvg::StackUnderflowError,
@@ -117,6 +119,19 @@ RSpec.describe ConverterFuzz do
     it "reports a typed error for #{source}" do
       expect(expect_conversion(source, "QA")).to all(be_a(error))
     end
+  end
+
+  ["0 0 1e400 1e400", "-1e308 -1e308 1e308 1e308"].each do |bounds|
+    it "rejects non-finite viewBox dimensions from #{bounds}" do
+      source = "%!PS\n%%BoundingBox: #{bounds}\n0 0 moveto 1 1 lineto stroke"
+      expect(expect_conversion(source, "QA")).to all(be_a(Postsvg::RenderError))
+    end
+  end
+
+  it "allows a 4096-bit result and shifts it back down" do
+    visitor = Postsvg::Visitors::PsVisitor.new(builder: Postsvg::SvgBuilder.new)
+    visitor.visit_program(Postscript::Source.parse("1 4095 bitshift -4095 bitshift"))
+    expect(visitor.stack).to eq([1])
   end
 
   def expect_parser_contract(source, error_class, label)
