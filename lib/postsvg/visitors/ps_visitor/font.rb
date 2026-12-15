@@ -103,7 +103,7 @@ module Postsvg
         end
 
         def visit_charpath(_op, _ctx)
-          return append_charpath if options.text == :path
+          return append_charpath if options.font_provider || options.text == :path
 
           drop_charpath("requires font metrics")
         end
@@ -159,12 +159,12 @@ module Postsvg
           @stack << font
         end
 
-        def decode_show(bytes)
+        def decode_show(bytes, feature = "show")
           # Each unmapped byte can create a ledger entry as well as SVG text.
           consume_step!(bytes.bytesize)
           encoding = @graphics.current.font_encoding
           Encodings.decode(bytes, encoding) do |byte|
-            @ledger.record(direction: :ps_to_svg, feature: "show", kind: :approximated,
+            @ledger.record(direction: :ps_to_svg, feature: feature, kind: :approximated,
                            detail: format("%s has no mapping for 0x%02X, using U+FFFD", encoding, byte))
           end
         end
@@ -217,6 +217,7 @@ module Postsvg
           text = text_value(@stack.pop)
           return if @path.empty?
 
+          text = decode_show(text, "charpath") if options.font_provider
           glyphs, reason = outline_run(text)
           return advance_text_position(*append_glyphs(glyphs, path_position)) if glyphs
 
@@ -288,6 +289,11 @@ module Postsvg
 
         def outline_run(text, outlines: true)
           name = @graphics.current.font_name || "Helvetica"
+          if outlines && options.font_provider
+            run = provider_outline_run(name, text)
+            return run if run
+          end
+
           path = options.fonts[name]
           return [nil, "no font mapping"] unless path
 
@@ -297,6 +303,32 @@ module Postsvg
           raise RenderError, "cannot read font #{name.inspect} at #{path.inspect}: #{e.message}"
         rescue Fontisan::Error
           [nil, "font outlines or metrics unavailable"]
+        end
+
+        def provider_outline_run(name, text)
+          require "fontisan"
+          @provider_fonts ||= {}
+          font = @provider_fonts[name] ||= read_provider_font(name)
+          return unless font
+
+          build_glyph_run(font, text, true)
+        rescue Fontisan::Error, IOError, ArgumentError, TypeError, RuntimeError
+          [nil, "font outlines or metrics unavailable"]
+        end
+
+        def read_provider_font(name)
+          bytes = options.font_provider.call(name)
+          return unless bytes
+
+          require "stringio"
+          type = case bytes.byteslice(0, 4)
+                 when "OTTO" then Fontisan::OpenTypeFont
+                 when "\x00\x01\x00\x00", "true" then Fontisan::TrueTypeFont
+                 else return
+                 end
+          type.from_collection(StringIO.new(bytes, "rb"), 0)
+        rescue KeyError
+          nil
         end
 
         def build_glyph_run(font, text, outlines)
