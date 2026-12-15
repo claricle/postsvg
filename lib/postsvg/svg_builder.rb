@@ -132,6 +132,10 @@ module Postsvg
     def path(d:, mode:, color: nil, stroke_color: nil,
              stroke_width: nil, line_cap: nil, line_join: nil,
              dash: nil, clip_path_id: nil, fill_id: nil)
+      if stroke_width && !stroke_width.finite?
+        raise RenderError, "non-finite line width"
+      end
+
       attrs = "d=\"#{d}\""
 
       attrs << case mode

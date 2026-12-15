@@ -121,6 +121,14 @@ RSpec.describe ConverterFuzz do
     end
   end
 
+  %i[to_svg to_svg_with_ledger].product(["", "%!PS\n%%BoundingBox: 0 0 10 10\n"]).each do |entry, header|
+    it "rejects a non-finite line width through #{entry} with header #{header.inspect}" do
+      source = "#{header}1e400 setlinewidth 0 0 moveto 1 1 lineto stroke"
+      expect { Postsvg.public_send(entry, source) }
+        .to raise_error(Postsvg::RenderError, "non-finite line width")
+    end
+  end
+
   ["0 0 1e400 1e400", "-1e308 -1e308 1e308 1e308"].each do |bounds|
     it "rejects non-finite viewBox dimensions from #{bounds}" do
       source = "%!PS\n%%BoundingBox: #{bounds}\n0 0 moveto 1 1 lineto stroke"
