@@ -191,9 +191,31 @@ RSpec.describe ConverterFuzz do
       .to raise_error(Postsvg::SizeLimitError, /execution/)
   end
 
-  ["{ } loop", "10000 1 add { } repeat", "1 1 10001 { pop } for"].each do |source|
-    it "reports the iteration limit for #{source}" do
-      expect { Postsvg.to_svg(source) }.to raise_error(Postsvg::SizeLimitError, /iteration/)
+  [
+    "10001 { 1 0 rlineto } repeat",
+    "1 1 10001 { pop 1 0 rlineto } for",
+    "10001 -1 1 { pop 1 0 rlineto } for",
+    "{ 1 0 rlineto } loop",
+  ].each do |iteration|
+    it "trims #{iteration} to 10,000 segments and continues rendering" do
+      svg, recorded = expect_conversion("0 0 moveto #{iteration} stroke", "QA trim")
+      expect(svg).to be_a(String)
+      expect(svg.scan("<path").size).to eq(1)
+      expect(svg.scan(" l 1 0").size).to eq(10_000)
+      expect(recorded).to eq(svg)
+    end
+  end
+
+  [
+    "{ } loop",
+    "10000 1 add { } repeat",
+    "1 1 10001 { pop } for",
+    "1 1 10001 { } for",
+    "0 1 1e300 1e300 mul { pop } for",
+    "65536 { 1 } repeat",
+  ].each do |source|
+    it "returns SVG after trimming #{source}" do
+      expect(expect_conversion(source, "QA trim")).to all(eq(Postsvg.to_svg("")))
     end
   end
 end

@@ -8,6 +8,7 @@ module Postsvg
       # correctly. Bodies are +Procedure+ values that +descend_into_procedure+
       # walks in the current visitor context.
       module ControlFlow
+        # Trim individual loops while retaining the shared execution budget.
         LOOP_LIMIT = 10_000
 
         def visit_if(_op, _ctx)
@@ -34,8 +35,7 @@ module Postsvg
           count = pop_runtime_number
           raise RenderError, "repeat: invalid count" unless count.finite?
 
-          count.to_i.times do |iteration|
-            check_iteration!(iteration)
+          [count.to_i, LOOP_LIMIT].min.times do
             descend_into_procedure(body)
           end
         rescue Postscript::ExitSignal
@@ -45,7 +45,6 @@ module Postsvg
         def visit_loop(_op, _ctx)
           body = @stack.pop
           LOOP_LIMIT.times { descend_into_procedure(body) }
-          raise SizeLimitError, "loop iteration limit exceeded"
         rescue Postscript::ExitSignal
           nil
         end
@@ -59,7 +58,8 @@ module Postsvg
 
           iteration = 0
           while increment.positive? ? value <= limit : value >= limit
-            check_iteration!(iteration)
+            break if iteration >= LOOP_LIMIT
+
             @stack << value
             descend_into_procedure(body)
             value += increment
@@ -101,10 +101,6 @@ module Postsvg
         end
 
         private
-
-        def check_iteration!(iteration)
-          raise SizeLimitError, "loop iteration limit exceeded" if iteration >= LOOP_LIMIT
-        end
 
         def execute_procedure(procedure)
           # Empty procedures still consume work in nested loops.
