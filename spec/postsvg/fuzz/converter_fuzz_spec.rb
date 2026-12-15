@@ -177,6 +177,13 @@ RSpec.describe ConverterFuzz do
     expect_parser_contract(source, SystemStackError, "20,000 nested brace pairs")
   end
 
+  it "limits total string allocation across repeat iterations" do
+    stub_const("Postsvg::Renderer::MAX_OUTPUT_BYTES", 1024)
+    expect(Postsvg.to_svg("2 { 512 string } repeat")).to include("</svg>")
+    expect(expect_conversion("3 { 512 string } repeat", "string budget"))
+      .to all(be_a(Postsvg::SizeLimitError))
+  end
+
   it "enforces the production execution budget across nested repeats" do
     expect { Postsvg.to_svg("10000 { 10000 { } repeat } repeat") }
       .to raise_error(Postsvg::SizeLimitError, "execution limit exceeded")

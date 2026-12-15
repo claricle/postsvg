@@ -44,6 +44,7 @@ module Postsvg
         @dict_stack = [{}] # runtime dict stack (mirrors PLRM dict stack)
         @recursion_depth = 0
         @remaining_steps = MAX_STEPS
+        @remaining_string_bytes = Renderer::MAX_OUTPUT_BYTES
       end
 
       # Public entry: dispatch an operator node. Called from
