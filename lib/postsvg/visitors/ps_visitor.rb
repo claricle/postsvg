@@ -61,7 +61,7 @@ module Postsvg
 
       def execute_nodes(nodes)
         nodes.each do |node|
-          consume_step!
+          consume_step! if @recursion_depth.positive?
           node.accept(self, nil)
           check_stack!
         end
@@ -260,6 +260,8 @@ module Postsvg
         end
 
         def fmt(value)
+          raise RenderError, "non-finite path coordinate" unless value.finite?
+
           FormatNumber.call(value)
         end
       end

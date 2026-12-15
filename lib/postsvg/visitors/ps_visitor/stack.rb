@@ -20,8 +20,12 @@ module Postsvg
           @stack << @stack.last
         end
 
-        def visit_index(op, _ctx)
-          @stack << @stack[-1 - op.index]
+        def visit_index(_op, _ctx)
+          index = pop_runtime_number
+          raise RenderError, "invalid index" unless index.finite? && index >= 0
+          raise StackUnderflowError, "index exceeds stack depth" if index >= @stack.length
+
+          @stack << @stack[-1 - index.to_i]
         end
 
         def visit_roll(op, _ctx)

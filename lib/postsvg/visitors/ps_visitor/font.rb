@@ -30,9 +30,10 @@ module Postsvg
           @stack << FontRef.new(name: name, size: nil)
         end
 
-        def visit_scalefont(op, _ctx)
-          size = op.size.to_i
-          consume_numeric_operands(op.size)
+        def visit_scalefont(_op, _ctx)
+          size = pop_runtime_number
+          raise RenderError, "non-finite font size" unless size.finite?
+
           font = @stack.pop
           base = if font.is_a?(FontRef)
                    font
@@ -40,7 +41,7 @@ module Postsvg
                    FontRef.new(name: "Helvetica",
                                size: nil)
                  end
-          @stack << FontRef.new(name: base.name, size: size.to_f)
+          @stack << FontRef.new(name: base.name, size: size.to_i.to_f)
         end
 
         def visit_setfont(_op, _ctx)

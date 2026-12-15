@@ -16,12 +16,14 @@ module Postsvg
         end
 
         def visit_moveto(op, _ctx)
+          consume_numeric_operands(op.x, op.y)
           @path.matrix ||= @graphics.current.ctm
           @path.move_to(op.x, op.y)
           @graphics.update(last_text_position: { x: op.x, y: op.y })
         end
 
         def visit_rmoveto(op, _ctx)
+          consume_numeric_operands(op.dx, op.dy)
           @path.matrix ||= @graphics.current.ctm
           @path.move_to_rel(op.dx, op.dy)
           pos = @graphics.current.last_text_position
@@ -32,18 +34,22 @@ module Postsvg
         end
 
         def visit_lineto(op, _ctx)
+          consume_numeric_operands(op.x, op.y)
           @path.line_to(op.x, op.y)
         end
 
         def visit_rlineto(op, _ctx)
+          consume_numeric_operands(op.dx, op.dy)
           @path.line_to_rel(op.dx, op.dy)
         end
 
         def visit_curveto(op, _ctx)
+          consume_numeric_operands(op.x1, op.y1, op.x2, op.y2, op.x3, op.y3)
           @path.curve_to(op.x1, op.y1, op.x2, op.y2, op.x3, op.y3)
         end
 
         def visit_rcurveto(op, _ctx)
+          consume_numeric_operands(op.dx1, op.dy1, op.dx2, op.dy2, op.dx3, op.dy3)
           @path.curve_to_rel(op.dx1, op.dy1, op.dx2, op.dy2, op.dx3, op.dy3)
         end
 

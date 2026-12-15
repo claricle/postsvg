@@ -57,6 +57,57 @@ RSpec.describe ConverterFuzz do
     end
   end
 
+  it "renders 32,768 segments without accumulating consumed coordinates" do
+    lines = "1 2 lineto\n" * 32_768
+    source = "0 0 moveto\n#{lines}stroke"
+    svg = Postsvg.to_svg(source)
+    expect(svg.scan("<path").size).to eq(1)
+    expect(svg.scan("L 1 2").size).to eq(32_768)
+  end
+
+  it "does not charge straight-line drawing to the procedure budget" do
+    stub_const("Postsvg::Visitors::PsVisitor::MAX_STEPS", 3)
+    expect(Postsvg.to_svg("0 0 moveto 1 2 lineto stroke")).to include("M 0 0 L 1 2")
+  end
+
+  {
+    "-1 string" => Postsvg::RenderError,
+    "1e300 string" => Postsvg::SizeLimitError,
+    "1 1e300 index" => Postsvg::StackUnderflowError,
+    "0 scale 0 0 moveto 1 1 lineto stroke" => Postsvg::RenderError,
+    "0 0 moveto 1e400 1e400 rlineto stroke" => Postsvg::RenderError,
+    "/Helvetica findfont 1e400 scalefont setfont 0 0 moveto (abc) show" => Postsvg::RenderError,
+  }.each do |source, error|
+    it "reports a typed error for #{source}" do
+      expect(expect_conversion(source, "QA")).to all(be_a(error))
+    end
+  end
+
+  def expect_parser_contract(source, error_class, label)
+    failure = begin
+      expect(Postsvg.to_svg(source)).to be_a(String).and include("<svg", "</svg>")
+      nil
+    rescue Postsvg::Error
+      nil
+    rescue error_class => e
+      raise unless e.backtrace.any? { |line| line.include?("/postscript/source/ast_builder.rb") }
+
+      e.class
+    end
+
+    pending "Extend postscript fuzzing from the lexer to the parser and DSC (#{label}, #{error_class})"
+    expect(failure).to be_nil
+  end
+
+  it "handles 1e400 { } repeat through the public error contract" do
+    expect_parser_contract("1e400 { } repeat", FloatDomainError, "1e400 { } repeat")
+  end
+
+  it "handles 20,000 nested brace pairs through the public error contract" do
+    source = ("{" * 20_000) + ("}" * 20_000)
+    expect_parser_contract(source, SystemStackError, "20,000 nested brace pairs")
+  end
+
   it "enforces the production execution budget across nested repeats" do
     expect { Postsvg.to_svg("10000 { 10000 { } repeat } repeat") }
       .to raise_error(Postsvg::SizeLimitError, "execution limit exceeded")

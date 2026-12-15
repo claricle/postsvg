@@ -152,8 +152,12 @@ module Postsvg
           end
         end
 
-        def visit_string(op, _ctx)
-          @stack << ("\0" * op.count.to_i)
+        def visit_string(_op, _ctx)
+          count = pop_runtime_number
+          raise RenderError, "invalid string length" unless count.finite? && count >= 0
+          raise SizeLimitError, "string length exceeds size limit" if count > Renderer::MAX_OUTPUT_BYTES
+
+          @stack << ("\0" * count.to_i)
         end
 
         def visit_cvs(op, _ctx)
