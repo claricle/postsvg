@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "bundler/gem_tasks"
+require "digest"
 require "fileutils"
 require "rspec/core/rake_task"
 require "rubocop/rake_task"
@@ -58,6 +59,51 @@ namespace :round_trip do
       golden_path = svg_path.sub(/\.svg\z/, ".ps.golden")
       File.binwrite(golden_path, Postsvg.to_ps(File.read(svg_path)))
     end
+  end
+end
+
+module CanonicalSvgCorpus # rubocop:disable Style/OneClassPerFile
+  ROOT = File.expand_path("spec/fixtures", __dir__)
+  OUTPUT = File.join(ROOT, "canonical_svg")
+
+  def self.generate
+    require "postsvg"
+
+    goldens = {}
+    fixtures = Dir.glob("{ps2svg/new_tests/*.ps,round_trip/**/*.ps.golden}", base: ROOT)
+      .sort.to_h do |source|
+        entry, svg = convert(source)
+        goldens[entry.fetch("golden")] = svg if svg
+        [source, entry]
+      end
+    [YAML.dump("fixtures" => fixtures), goldens]
+  end
+
+  def self.convert(source)
+    svg = Postsvg.to_svg(File.read(File.join(ROOT, source))).b
+    golden = source.sub(/\.ps(?:\.golden)?\z/, ".svg.golden")
+    [{ "status" => "ok", "golden" => golden,
+       "sha256" => Digest::SHA256.hexdigest(svg) }, svg]
+  rescue Postsvg::Error => e
+    [{ "status" => "error", "class" => e.class.name, "message" => e.message }, nil]
+  end
+  private_class_method :convert
+end
+
+namespace :canonical do
+  desc "Regenerate canonical SVG goldens and the forward corpus manifest"
+  task :regenerate_svg_goldens do
+    manifest, goldens = CanonicalSvgCorpus.generate
+    root = CanonicalSvgCorpus::OUTPUT
+    goldens.each do |name, svg|
+      path = File.join(root, name)
+      FileUtils.mkdir_p(File.dirname(path))
+      File.binwrite(path, svg)
+    end
+    (Dir.glob("**/*.svg.golden", base: root) - goldens.keys).each do |name|
+      File.delete(File.join(root, name))
+    end
+    File.binwrite(File.join(root, "manifest.yml"), manifest)
   end
 end
 

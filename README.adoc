@@ -938,6 +938,22 @@ bundle exec rubocop
 bundle exec rake
 ----
 
+=== Canonical SVG goldens
+
+The `canonical` spec tag checks the raw SVG bytes and SHA-256 for successful
+PostScript conversions in the forward corpus. This includes
+`spec/fixtures/ps2svg/new_tests/*.ps` and the round-trip PostScript goldens.
+The manifest also pins the error class and message for fixtures that fail
+conversion.
+
+The SVG emitter uses `FormatNumber` for numeric formatting and writes
+attributes in a fixed order for each element. Clip, gradient, and pattern IDs
+are allocated in registration order, with each counter starting at 1 in a
+fresh builder.
+
+For an intentional change, run `bundle exec rake canonical:regenerate_svg_goldens`
+and review the manifest and SVG diffs together.
+
 == Contributing
 
 Bug reports and pull requests are welcome on GitHub at

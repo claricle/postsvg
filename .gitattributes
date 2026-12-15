@@ -4,3 +4,6 @@ spec/fixtures/round_trip/**/*.ps.golden text eol=lf
 
 # Ledger corpus report is compared byte for byte. Keep LF on every OS.
 spec/fixtures/ledger/corpus.yml text eol=lf
+
+# Canonical SVG goldens and their manifest are compared byte for byte.
+spec/fixtures/canonical_svg/** text eol=lf
