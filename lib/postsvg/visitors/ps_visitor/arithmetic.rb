@@ -14,13 +14,13 @@ module Postsvg
         def visit_add(_op, _ctx)
           b = pop_runtime_number
           a = pop_runtime_number
-          @stack << (a + b)
+          @stack << bounded_integer_result(a + b, "add")
         end
 
         def visit_sub(_op, _ctx)
           b = pop_runtime_number
           a = pop_runtime_number
-          @stack << (a - b)
+          @stack << bounded_integer_result(a - b, "sub")
         end
 
         def visit_mul(_op, _ctx)
@@ -120,6 +120,14 @@ module Postsvg
         end
 
         private
+
+        def bounded_integer_result(result, operator)
+          if result.is_a?(Integer) && result.abs.bit_length > MAX_INTEGER_BITS
+            raise SizeLimitError, "#{operator} exceeds #{MAX_INTEGER_BITS} bits"
+          end
+
+          result
+        end
 
         def oversized_product?(a, b)
           return false if a.zero? || b.zero?

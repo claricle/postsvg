@@ -62,18 +62,18 @@ module Postsvg
         end
 
         def visit_getinterval(op, _ctx)
-          @stack << case op.operand
-                    when String
-                      op.operand[op.start, op.count]
-                    when Array
-                      op.operand[op.start, op.count]
-                    when Model::Literals::StringLiteral
-                      op.operand.value[op.start, op.count]
-                    when Model::Literals::ArrayLiteral
-                      op.operand.elements[op.start, op.count]
-                    else
-                      ""
+          operand = case op.operand
+                    when String, Array then op.operand
+                    when Model::Literals::StringLiteral then op.operand.value
+                    when Model::Literals::ArrayLiteral then op.operand.elements
                     end
+          return @stack << "" unless operand
+
+          unless op.start.between?(0, operand.length) && op.count.between?(0, operand.length - op.start)
+            raise RenderError, "invalid getinterval bounds"
+          end
+
+          @stack << operand[op.start, op.count]
         end
 
         def visit_putinterval(_op, _ctx)

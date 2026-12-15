@@ -51,6 +51,59 @@ RSpec.describe ConverterFuzz do
     end
   end
 
+  [
+    "/x /x def x 1 add",
+    "/a /b def /b /a def a 1 add",
+    "/x /x def 1 x add",
+  ].each do |source|
+    it "rejects cyclic numeric names in #{source}" do
+      expect(expect_conversion(source, "cyclic names")).to all(be_a(Postsvg::RecursionLimitError))
+    end
+  end
+
+  it "resolves numeric aliases without treating repeated uses as cycles" do
+    visitor = Postsvg::Visitors::PsVisitor.new(builder: Postsvg::SvgBuilder.new)
+    visitor.visit_program(Postscript::Source.parse("/a /b def /b 7 def a a add"))
+    expect(visitor.stack.last).to eq(14)
+  end
+
+  ["(abc)", "[1 2]"].product(["1e30 1", "0 1e30"]).each do |operand, interval|
+    it "rejects an oversized getinterval for #{operand} #{interval}" do
+      expect(expect_conversion("#{operand} #{interval} getinterval", "interval bounds"))
+        .to all(be_a(Postsvg::RenderError))
+    end
+  end
+
+  { "(abc) 1 2" => "bc", "(abc) 3 0" => "",
+    "[1 2] 0 2" => [1, 2], "[1 2] 2 0" => [] }.each do |operands, expected|
+    it "preserves valid getinterval boundaries for #{operands}" do
+      visitor = Postsvg::Visitors::PsVisitor.new(builder: Postsvg::SvgBuilder.new)
+      visitor.visit_program(Postscript::Source.parse("#{operands} getinterval"))
+      result = visitor.stack.last
+      result = result.map(&:value) if result.is_a?(Array)
+      expect(result).to eq(expected)
+    end
+  end
+
+  [
+    "1 4095 bitshift dup add",
+    "1 4095 bitshift neg dup add",
+    "1 4095 bitshift dup neg sub",
+    "1 4095 bitshift neg dup neg sub",
+  ].each do |source|
+    it "bounds integer addition and subtraction in #{source}" do
+      expect(expect_conversion(source, "integer growth")).to all(be_a(Postsvg::SizeLimitError))
+    end
+  end
+
+  ["1 add", "-1 sub"].each do |operation|
+    it "allows a 4096-bit integer result from #{operation}" do
+      visitor = Postsvg::Visitors::PsVisitor.new(builder: Postsvg::SvgBuilder.new)
+      visitor.visit_program(Postscript::Source.parse("1 4095 bitshift #{operation} -4095 bitshift"))
+      expect(visitor.stack).to eq([1])
+    end
+  end
+
   it "accepts seeded finite numeric operations and computed indices" do
     described_class.each_numeric_example do |source, label|
       expect(expect_conversion(source, label)).to all(be_a(String)), "#{label} source=#{source.inspect}"

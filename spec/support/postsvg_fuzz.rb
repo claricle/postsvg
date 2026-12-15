@@ -45,6 +45,7 @@ module ConverterFuzz
       shift = random.rand(-8..8)
       index = random.rand(0..2)
       source = <<~PS
+        /fuzz_a /fuzz_b def /fuzz_b #{value} def fuzz_a fuzz_a add pop
         #{value} ln pop #{value} log pop
         #{value} 3 div #{rounding.sample(random: random)} pop
         #{value} #{shift} bitshift pop
