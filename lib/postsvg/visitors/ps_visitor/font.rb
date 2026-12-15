@@ -27,9 +27,13 @@ module Postsvg
         end
 
         def visit_findfont(op, _ctx)
-          operand = @stack.pop || op.name
+          operand = op.name.is_a?(Model::Computed) ? @stack.pop : op.name
           name = string_value(operand) || normalize_key(operand)
-          @stack << (@defined_fonts&.[](name) || FontRef.new(name: name, size: nil))
+          font = @defined_fonts&.[](name)
+          # Only a re-encoded font needs to expose the key below its
+          # literal name for a subsequent /F /NewF findfont ... def.
+          @stack.pop if font && font_literal_on_stack?(op.name)
+          @stack << (font || FontRef.new(name: name, size: nil))
         end
 
         def visit_scalefont(op, _ctx)
@@ -95,6 +99,13 @@ module Postsvg
         end
 
         private
+
+        def font_literal_on_stack?(operand)
+          case operand
+          when Model::Literals::Name then @stack.last.equal?(operand)
+          when Model::Literals::StringLiteral then @stack.last.equal?(operand.value)
+          end
+        end
 
         # Recognize only the dictionary copy idiom. Other forall bodies
         # must not silently install a font in the current dictionary.
