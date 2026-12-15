@@ -114,6 +114,16 @@ RSpec.describe ConverterFuzz do
     "1 1e300 index" => Postsvg::StackUnderflowError,
     "0 scale 0 0 moveto 1 1 lineto stroke" => Postsvg::RenderError,
     "0 0 moveto 1e400 1e400 rlineto stroke" => Postsvg::RenderError,
+    "1e400 0 translate 0 0 moveto (a) show" => Postsvg::RenderError,
+    "0 1e400 translate 0 0 moveto (a) show" => Postsvg::RenderError,
+    "1e400 1 scale 0 0 moveto (a) show" => Postsvg::RenderError,
+    "[1e400 0 0 1 0 0] setmatrix 0 0 moveto (a) show" => Postsvg::RenderError,
+    "0 0 1e400 0 90 arc (a) show" => Postsvg::RenderError,
+    "1e400 1e400 1 0 90 arc (a) show" => Postsvg::RenderError,
+    "1e400 1 1 sethsbcolor" => Postsvg::RenderError,
+    "-1e400 1 1 sethsbcolor" => Postsvg::RenderError,
+    "1 1e400 0 sethsbcolor" => Postsvg::RenderError,
+    "1 1 1e400 sethsbcolor" => Postsvg::RenderError,
     "/Helvetica findfont 1e400 scalefont setfont 0 0 moveto (abc) show" => Postsvg::RenderError,
   }.each do |source, error|
     it "reports a typed error for #{source}" do

@@ -162,6 +162,8 @@ module Postsvg
 
     def text(content:, x:, y:, font_family:, font_size:, color:,
              transform: nil)
+      raise RenderError, "non-finite text coordinate" unless x.finite? && y.finite?
+
       attrs = +""
       attrs << %( transform="#{transform}") if transform
       attrs << %( x="#{num(x)}" y="#{num(y)}")
