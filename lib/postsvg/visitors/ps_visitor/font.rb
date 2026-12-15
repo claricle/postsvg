@@ -38,7 +38,7 @@ module Postsvg
         end
 
         def visit_scalefont(op, _ctx)
-          size = op.size.to_i
+          size = options.font_provider ? op.size.to_f : op.size.to_i
           consume_numeric_operands(op.size)
           font = @stack.pop
           base = if font.is_a?(FontRef)
@@ -85,7 +85,14 @@ module Postsvg
         end
 
         def visit_stringwidth(_op, _ctx)
-          return path_stringwidth if options.text == :path
+          return path_stringwidth if options.text == :path && !options.font_provider
+
+          bytes = text_value(@stack.pop)
+          if options.font_provider
+            @font_metrics ||= FontMetrics.new(options.font_provider)
+            advance = @font_metrics.advance(bytes, @graphics.current)
+            return @stack.push(advance, 0) if advance
+          end
 
           @ledger.record(direction: :ps_to_svg, feature: "stringwidth",
                          kind: :approximated,

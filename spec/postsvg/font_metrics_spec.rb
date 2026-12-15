@@ -1,0 +1,81 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+
+RSpec.describe Postsvg::FontMetrics do
+  def source(body, size: 20)
+    <<~PS
+      %!PS-Adobe-3.0
+      %%BoundingBox: 0 0 100 100
+      /Metrics findfont #{size} scalefont setfont
+      #{body}
+    PS
+  end
+
+  def provider(extension)
+    bytes = File.binread(fixture_path("fonts/postsvg-metrics.#{extension}")).freeze
+    { "Metrics" => bytes }.method(:fetch)
+  end
+
+  def render(ps, **options)
+    renderer = Postsvg::Renderer.new(Postscript::Source.parse(ps), Postsvg::Options.new(**options))
+    renderer.call
+    renderer
+  end
+
+  { "ttf" => 45, "otf" => 48 }.each do |extension, width|
+    it "returns the exact #{extension} advance on two independent renders" do
+      runs = Array.new(2) do
+        renderer = render(source("7 (Hello) stringwidth"), font_provider: provider(extension))
+        expect(renderer.ledger).to be_empty
+        renderer.visitor.stack.last(3)
+      end
+      expect(runs).to eq([[7, width, 0], [7, width, 0]])
+    end
+  end
+
+  it "measures a hex string with fractional scaling in path mode" do
+    renderer = render(source("<48656C6C6F> stringwidth", size: 12.5), text: :path, font_provider: provider("otf"))
+    expect(renderer.visitor.stack.last(2)).to eq([30, 0])
+    expect(renderer.ledger).to be_empty
+  end
+
+  it "uses the re-encoded font's space slot and original face name" do
+    ps = source(<<~PS)
+      /Metrics findfont dup length dict begin
+        { 1 index /FID ne {def} {pop pop} ifelse } forall
+        /Encoding ISOLatin1Encoding def
+      currentdict end /Latin exch definefont pop
+      /Latin findfont 20 scalefont setfont <A0> stringwidth
+    PS
+    renderer = render(ps, font_provider: provider("ttf"))
+    expect(renderer.visitor.stack.last(2)).to eq([5, 0])
+    expect(renderer.ledger).to be_empty
+  end
+
+  it "forwards the provider through the public API without loading unused fonts" do
+    ps = source("(Hello) stringwidth /Unused findfont 10 scalefont setfont")
+    expect(Postsvg.to_svg(ps, font_provider: provider("ttf"), strict: true)).to include("<svg")
+  end
+
+  it "keeps the zero advance and existing approximation without a provider" do
+    renderer = render(source("(Hello) stringwidth"))
+    expect(renderer.visitor.stack.last(2)).to eq([0, 0])
+    expect(renderer.ledger.entries).to contain_exactly(
+      have_attributes(feature: "stringwidth", kind: :approximated,
+                      detail: "font metrics unavailable; using zero advance"),
+    )
+  end
+
+  it "reports an unavailable face without looking for a substitute" do
+    renderer = render(source("(Hello) stringwidth"), font_provider: {}.method(:[]))
+    expect(renderer.visitor.stack.last(2)).to eq([0, 0])
+    expect(renderer.ledger.entries).to contain_exactly(have_attributes(feature: "stringwidth", kind: :approximated))
+  end
+
+  it "reports a missing glyph instead of returning a partial advance" do
+    renderer = render(source("(Hello!) stringwidth"), font_provider: provider("ttf"))
+    expect(renderer.visitor.stack.last(2)).to eq([0, 0])
+    expect(renderer.ledger.entries).to contain_exactly(have_attributes(feature: "stringwidth", kind: :approximated))
+  end
+end
