@@ -263,6 +263,36 @@ RSpec.describe ConverterFuzz do
     expect_parser_contract(source, SystemStackError, "20,000 nested brace pairs")
   end
 
+  %w[1e400 1e300 1e20].each do |size|
+    it "rejects an unrepresentable array size of #{size}" do
+      expect(expect_conversion("#{size} array", "array size")).to all(be_a(Postsvg::RenderError))
+    end
+  end
+
+  it "limits total array allocation across repeat iterations" do
+    stub_const("Postsvg::Renderer::MAX_OUTPUT_BYTES", 1024)
+    expect(expect_conversion("2 { 64 array } repeat", "array boundary")).to all(be_a(String))
+    expect(expect_conversion("3 { 64 array } repeat", "array budget")).to all(be_a(Postsvg::SizeLimitError))
+  end
+
+  ["3 { /n 1 def } repeat", "3 { 10 dict begin end } repeat", "0 1 2 { /i exch def } for"].each do |body|
+    it "preserves only the prior operand after #{body}" do
+      visitor = Postsvg::Visitors::PsVisitor.new(builder: Postsvg::SvgBuilder.new)
+      visitor.visit_program(Postscript::Source.parse("42 #{body}"))
+      expect(visitor.stack).to eq([42])
+    end
+  end
+
+  [
+    "0 1 199 { /i exch def 0 1 199 { /j exch def } for } for",
+    "4 { 0 1 9999 { /i exch def } for } repeat",
+  ].each do |loops|
+    it "renders the same path after #{loops}" do
+      drawing = "0 0 moveto 10 10 lineto stroke"
+      expect(expect_conversion("#{loops} #{drawing}", "loop definitions")).to all(eq(Postsvg.to_svg(drawing)))
+    end
+  end
+
   it "limits total string allocation across repeat iterations" do
     stub_const("Postsvg::Renderer::MAX_OUTPUT_BYTES", 1024)
     expect(Postsvg.to_svg("2 { 512 string } repeat")).to include("</svg>")

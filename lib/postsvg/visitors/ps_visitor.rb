@@ -46,6 +46,8 @@ module Postsvg
         @recursion_depth = 0
         @remaining_steps = MAX_STEPS
         @remaining_string_bytes = Renderer::MAX_OUTPUT_BYTES
+        # Budget eight bytes per array slot, including on narrower platforms.
+        @remaining_array_slots = Renderer::MAX_OUTPUT_BYTES / 8
       end
 
       # Public entry: dispatch an operator node. Called from
@@ -113,6 +115,10 @@ module Postsvg
         return visit_languagelevel(operator, ctx) if operator.keyword == "languagelevel"
         return visit_new_array if operator.keyword == "array"
         return if handle_font_keyword(operator.keyword)
+
+        # Leave name aliases for numeric_value to resolve when consumed.
+        value = lookup_dict(operator.keyword)
+        return @stack << value if value.is_a?(Model::Literals::Name) || value.is_a?(Font::FontRef)
 
         @ledger.record(direction: :ps_to_svg, feature: operator.keyword,
                        kind: :dropped, detail: "unhandled operator")

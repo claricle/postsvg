@@ -140,8 +140,6 @@ module Postsvg
             register_font
           elsif Encodings::TABLES.key?(keyword) && encoding_assignment?
             @stack << keyword
-          elsif (font = lookup_dict(keyword)).is_a?(FontRef)
-            @stack << font
           end
         end
 

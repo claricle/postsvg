@@ -121,9 +121,14 @@ module Postsvg
         end
 
         def visit_new_array
-          size = pop_number.to_i
-          raise RenderError, "array: invalid size" if size.negative?
+          count = pop_number
+          unless count.finite? && count.between?(0, (2**31) - 1)
+            raise RenderError, "array: invalid size"
+          end
+          raise SizeLimitError, "array allocation limit exceeded" if count > @remaining_array_slots
 
+          size = count.to_i
+          @remaining_array_slots -= size
           @stack << RuntimeArray.new(size)
         end
 
