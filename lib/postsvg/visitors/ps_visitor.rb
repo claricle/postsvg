@@ -13,6 +13,9 @@ module Postsvg
     # module + include line, not a switch edit.
     class PsVisitor
       MAX_RECURSION = 256
+      MAX_OPERANDS = 65_536
+      MAX_INTEGER_BITS = 4096
+      MAX_STEPS = 1_000_000
 
       autoload :Stack, "postsvg/visitors/ps_visitor/stack"
       autoload :Arithmetic, "postsvg/visitors/ps_visitor/arithmetic"
@@ -41,6 +44,10 @@ module Postsvg
         @saved_paths = []
         @dict_stack = [{}] # runtime dict stack (mirrors PLRM dict stack)
         @recursion_depth = 0
+        @remaining_steps = MAX_STEPS
+        @remaining_string_bytes = Renderer::MAX_OUTPUT_BYTES
+        # Budget eight bytes per array slot, including on narrower platforms.
+        @remaining_array_slots = Renderer::MAX_OUTPUT_BYTES / 8
       end
 
       # Public entry: dispatch an operator node. Called from
@@ -51,9 +58,40 @@ module Postsvg
 
       # Visit a Program body.
       def visit_program(program)
-        program.body.each do |statement|
-          statement.accept(self, nil)
+        execute_nodes(program.body)
+      rescue Postscript::ExitSignal
+        raise RenderError, "exit outside a loop"
+      end
+
+      def execute_nodes(nodes)
+        nodes.each_with_index do |node, index|
+          consume_step! if @recursion_depth.positive?
+          if node.is_a?(Model::UnknownOperator) && (count = named_repeat_count(nodes, index))
+            @stack << count
+          else
+            node.accept(self, nil)
+          end
+          check_stack!
         end
+      end
+
+      # The parser records a zero count for "name { ... } repeat".
+      # Resolve the executable name while it is still present in the node stream.
+      def named_repeat_count(nodes, index)
+        return unless nodes[index + 1].is_a?(Model::Literals::Procedure)
+        return unless nodes[index + 2].is_a?(Model::Operators::ControlFlow::Repeat)
+
+        value = lookup_dict(nodes[index].keyword)
+        numeric_value(value) if value.is_a?(Numeric) || value.is_a?(Model::Literals::Number)
+      end
+
+      def check_stack!
+        raise SizeLimitError, "operand stack limit exceeded" if @stack.size > MAX_OPERANDS
+      end
+
+      def consume_step!(cost = 1)
+        @remaining_steps -= cost
+        raise SizeLimitError, "execution limit exceeded" if @remaining_steps.negative?
       end
 
       # Literal visits push themselves onto the operand stack.
@@ -92,6 +130,10 @@ module Postsvg
         return visit_new_array if operator.keyword == "array"
         return if handle_font_keyword(operator.keyword)
 
+        # Leave name aliases for numeric_value to resolve when consumed.
+        value = lookup_dict(operator.keyword)
+        return @stack << value if value.is_a?(Model::Literals::Name) || value.is_a?(Font::FontRef)
+
         @ledger.record(direction: :ps_to_svg, feature: operator.keyword,
                        kind: :dropped, detail: "unhandled operator")
         @builder.comment("unhandled operator: #{operator.keyword}")
@@ -99,16 +141,10 @@ module Postsvg
 
       # InvokeProcedure: descend into the body with the current state.
       def visit_invoke_procedure(invocation, _ctx)
-        @recursion_depth += 1
-        if @recursion_depth > MAX_RECURSION
-          raise RecursionLimitError,
-                "procedure #{invocation.name} exceeded recursion limit #{MAX_RECURSION}"
-        end
-
-        invocation.procedure.body.each { |node| node.accept(self, nil) }
-      ensure
-        @recursion_depth -= 1
+        descend_into_procedure(invocation.procedure)
       end
+
+      private :execute_nodes, :named_repeat_count, :consume_step!, :check_stack!
 
       # Helper for popping numbers off the operand stack.
       def pop_number
@@ -251,6 +287,8 @@ module Postsvg
         end
 
         def fmt(value)
+          raise RenderError, "non-finite path coordinate" unless value.finite?
+
           FormatNumber.call(value)
         end
       end

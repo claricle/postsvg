@@ -45,12 +45,21 @@ module Postsvg
         # stack when possible. A value that stays unknown is
         # approximated by 0 and recorded in the ledger.
         def numeric_value(value)
+          seen = {}
+          while value.is_a?(Model::Literals::Name)
+            name = value.value
+            raise RecursionLimitError, "cyclic numeric name: #{name}" if seen.key?(name)
+
+            seen[name] = true
+            entry = lookup_dict(name)
+            return unknown_number(value) unless entry
+
+            value = entry
+          end
+
           case value
           when Numeric then value
           when Model::Literals::Number then value.value
-          when Model::Literals::Name
-            entry = lookup_dict(value.value)
-            entry ? numeric_value(entry) : unknown_number(value)
           else unknown_number(value)
           end
         end

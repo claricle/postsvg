@@ -25,9 +25,11 @@ module Postsvg
         def visit_clip(_op, _ctx)
           return if @path.empty?
 
-          path_d = @path.to_path_d(@graphics.current.ctm)
-          clip_id = @builder.register_clip_path(path_d)
           ctx = @graphics.current
+          # Each saved state can retain the entire array copied by the next clip.
+          consume_step!(ctx.clip_paths.length) if @recursion_depth.positive?
+          path_d = @path.to_path_d(ctx.ctm)
+          clip_id = @builder.register_clip_path(path_d)
           # Clipping preserves the current point, which may have moved since moveto.
           @graphics.update(clip_paths: ctx.clip_paths + [clip_id],
                            last_text_position: path_position)
@@ -77,11 +79,15 @@ module Postsvg
           return nil if ctx.ctm.identity?
 
           decomp = ctx.ctm.decompose
-          parts = []
           tx = decomp[:translate]
+          sc = decomp[:scale]
+          unless [tx[:x], tx[:y], decomp[:rotate], sc[:x], sc[:y]].all?(&:finite?)
+            raise RenderError, "non-finite transformation"
+          end
+
+          parts = []
           parts << "translate(#{FormatNumber.call(tx[:x])} #{FormatNumber.call(tx[:y])})" if tx[:x].abs > 1e-6 || tx[:y].abs > 1e-6
           parts << "rotate(#{FormatNumber.call(decomp[:rotate])})" if decomp[:rotate].abs > 1e-6
-          sc = decomp[:scale]
           if (sc[:x] - 1).abs > 1e-6 || (sc[:y] - 1).abs > 1e-6
             parts << "scale(#{FormatNumber.call(sc[:x])} #{FormatNumber.call(sc[:y])})"
           end

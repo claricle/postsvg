@@ -38,8 +38,11 @@ module Postsvg
         end
 
         def visit_scalefont(op, _ctx)
-          size = options.font_provider ? op.size.to_f : op.size.to_i
-          consume_numeric_operands(op.size)
+          # An unresolved executable name leaves the font on top with no runtime size.
+          size = @stack.last.is_a?(FontRef) ? op.size : pop_runtime_number
+          raise RenderError, "non-finite font size" unless size.finite?
+
+          size = size.to_i unless options.font_provider
           font = @stack.pop
           base = if font.is_a?(FontRef)
                    font
@@ -137,8 +140,6 @@ module Postsvg
             register_font
           elsif Encodings::TABLES.key?(keyword) && encoding_assignment?
             @stack << keyword
-          elsif (font = lookup_dict(keyword)).is_a?(FontRef)
-            @stack << font
           end
         end
 
@@ -159,6 +160,8 @@ module Postsvg
         end
 
         def decode_show(bytes, feature = "show")
+          # Each unmapped byte can create a ledger entry as well as SVG text.
+          consume_step!(bytes.bytesize)
           encoding = @graphics.current.font_encoding
           Encodings.decode(bytes, encoding) do |byte|
             @ledger.record(direction: :ps_to_svg, feature: feature, kind: :approximated,

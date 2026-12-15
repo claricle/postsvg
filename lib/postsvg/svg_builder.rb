@@ -133,6 +133,10 @@ module Postsvg
     def path(d:, mode:, color: nil, stroke_color: nil,
              stroke_width: nil, line_cap: nil, line_join: nil,
              dash: nil, clip_path_id: nil, fill_id: nil)
+      if stroke_width && !stroke_width.finite?
+        raise RenderError, "non-finite line width"
+      end
+
       attrs = "d=\"#{d}\""
 
       attrs << case mode
@@ -159,6 +163,8 @@ module Postsvg
 
     def text(content:, x:, y:, font_family:, font_size:, color:,
              transform: nil)
+      raise RenderError, "non-finite text coordinate" unless x.finite? && y.finite?
+
       attrs = +""
       attrs << %( transform="#{transform}") if transform
       attrs << %( x="#{num(x)}" y="#{num(y)}")

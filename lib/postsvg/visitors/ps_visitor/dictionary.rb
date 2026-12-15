@@ -13,7 +13,7 @@ module Postsvg
         # it exists; they do not re-initialize.
 
         def visit_dict(_op, _ctx)
-          @stack.pop if @stack[-2].is_a?(Font::FontRef) && @stack.last.is_a?(Numeric)
+          @stack.pop if @stack.last.is_a?(Numeric)
           @stack << {}
         end
 
@@ -31,14 +31,22 @@ module Postsvg
           # Remove it only when the parsed def key identifies that stack shape.
           @stack.delete_at(-2) if @stack.last.is_a?(Font::FontRef) && @stack[-3].equal?(op.key)
 
-          if @stack.last.is_a?(Font::FontRef) || (encoding_assignment?(@stack[-2]) && Encodings::TABLES.key?(@stack.last))
+          if runtime_definition?(op)
             key, value = @stack.pop(2)
             @dict_stack.last[normalize_key(key)] = value
           else
+            @stack.pop(2) if @stack[-2].equal?(op.key)
             key = normalize_key(op.key)
             @dict_stack.last[key] = op.value
           end
         end
+
+        def runtime_definition?(op)
+          op.key.is_a?(Model::Computed) || @stack.last.is_a?(Font::FontRef) ||
+            (op.value.is_a?(Model::Computed) && @stack[-2].equal?(op.key)) ||
+            (encoding_assignment?(@stack[-2]) && Encodings::TABLES.key?(@stack.last))
+        end
+        private :runtime_definition?
 
         def visit_load(op, _ctx)
           key = normalize_key(op.key)
