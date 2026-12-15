@@ -64,11 +64,25 @@ module Postsvg
       end
 
       def execute_nodes(nodes)
-        nodes.each do |node|
+        nodes.each_with_index do |node, index|
           consume_step! if @recursion_depth.positive?
-          node.accept(self, nil)
+          if node.is_a?(Model::UnknownOperator) && (count = named_repeat_count(nodes, index))
+            @stack << count
+          else
+            node.accept(self, nil)
+          end
           check_stack!
         end
+      end
+
+      # The parser records a zero count for "name { ... } repeat".
+      # Resolve the executable name while it is still present in the node stream.
+      def named_repeat_count(nodes, index)
+        return unless nodes[index + 1].is_a?(Model::Literals::Procedure)
+        return unless nodes[index + 2].is_a?(Model::Operators::ControlFlow::Repeat)
+
+        value = lookup_dict(nodes[index].keyword)
+        numeric_value(value) if value.is_a?(Numeric) || value.is_a?(Model::Literals::Number)
       end
 
       def check_stack!
@@ -130,7 +144,7 @@ module Postsvg
         descend_into_procedure(invocation.procedure)
       end
 
-      private :execute_nodes, :consume_step!, :check_stack!
+      private :execute_nodes, :named_repeat_count, :consume_step!, :check_stack!
 
       # Helper for popping numbers off the operand stack.
       def pop_number

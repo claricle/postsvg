@@ -61,6 +61,15 @@ RSpec.describe ConverterFuzz do
     end
   end
 
+  { "/k 2 def k" => 2, "/x 3 def x" => 3 }.each do |count, paths|
+    it "uses the named repeat count in #{count}" do
+      source = "#{count} { newpath 0 0 moveto 1 1 lineto stroke } repeat"
+      expect_conversion(source, "named repeat count").each do |svg|
+        expect(svg.scan("<path").size).to eq(paths)
+      end
+    end
+  end
+
   it "resolves numeric aliases without treating repeated uses as cycles" do
     visitor = Postsvg::Visitors::PsVisitor.new(builder: Postsvg::SvgBuilder.new)
     visitor.visit_program(Postscript::Source.parse("/a /b def /b 7 def a a add"))
