@@ -34,6 +34,19 @@ RSpec.describe Postsvg::FontMetrics do
     end
   end
 
+  it "uses the OpenType horizontal advance for a CFF glyph with a nominal width" do
+    renderer = render(source("(H) stringwidth", size: 1000), font_provider: provider("otf"))
+    expect(renderer.visitor.stack.last(2)).to eq([750, 0])
+    expect(renderer.ledger).to be_empty
+  end
+
+  it "uses the mapped path font when the provider has no bytes for this face" do
+    fonts = { "Metrics" => fixture_path("fonts/postsvg-metrics.ttf") }
+    renderer = render(source("7 (Hello) stringwidth"), text: :path, fonts: fonts, font_provider: {}.method(:[]))
+    expect(renderer.visitor.stack.last(3)).to eq([7, 45, 0])
+    expect(renderer.ledger).to be_empty
+  end
+
   it "measures a hex string with fractional scaling in path mode" do
     renderer = render(source("<48656C6C6F> stringwidth", size: 12.5), text: :path, font_provider: provider("otf"))
     expect(renderer.visitor.stack.last(2)).to eq([30, 0])

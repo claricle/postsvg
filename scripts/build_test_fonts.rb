@@ -40,8 +40,14 @@ module TestFonts
     header = [1, 0, 4, 1].pack("C*") + index([family])
     # Fixed-size DICT offsets, then empty String and Global Subr indexes.
     charset = [0, *CODES.map { |code| code - 31 }].pack("Cn*")
-    strings = index(widths.map { |width| [28, width, 139, 22, 14].pack("CnC*") })
-    private_dict = [139, 20, 139, 21].pack("C*")
+    nominal = 496
+    strings = index(widths.map.with_index do |width, id|
+      # H declares a vertical stem directly before hintmask. Its width
+      # delta precedes the stem operands, not the subsequent hmoveto.
+      hints = id == 2 ? [139, 189, 19, 128] : []
+      [28, width - nominal, *hints, 139, 22, 14].pack("CnC*")
+    end)
+    private_dict = [28, 500, 20, 28, nominal, 21].pack("CnCCnC")
     charset_offset = header.bytesize + 5 + 19 + 4
     strings_offset = charset_offset + charset.bytesize
     top = [29, charset_offset, 15, 29, strings_offset, 17,

@@ -38,7 +38,8 @@ module Postsvg
       def initialize(font)
         @units = font.units_per_em
         @mapping = font.table("cmap")&.unicode_mappings
-        @cff = font.table("CFF ")
+        # OpenType defines horizontal advances in hmtx even for CFF outlines.
+        @cff = font.table("CFF ") unless font.table("hmtx")
         @accessor = Fontisan::GlyphAccessor.new(font)
         @widths = {}
       end
@@ -58,8 +59,11 @@ module Postsvg
         id = @mapping[code]
         return unless id
 
-        @widths[id] ||= @cff&.charstring_for_glyph(id)&.width ||
-          @accessor.metrics_for_id(id)&.fetch(:advance_width)
+        @widths[id] ||= if @cff
+                          @cff.charstring_for_glyph(id)&.width
+                        else
+                          @accessor.metrics_for_id(id)&.fetch(:advance_width)
+                        end
       end
     end
   end
